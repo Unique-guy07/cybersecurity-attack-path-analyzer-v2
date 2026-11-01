@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.0",
+  "metadata": {
+    "title": "Corporate Branch Office Network Model",
+    "description": "Simulated multi-tier enterprise network with external gateways, DMZ, internal workstation segment, application servers, and core databases.",
+    "author": "Antigravity Engineering",
+    "environment": "simulation"
+  },
+  "nodes": [
+    {
+      "id": "WAN-Gateway",
+      "label": "External Gateway",
+      "node_type": "external",
+      "is_entry_point": true,
+      "is_protected_target": false,
+      "sensitivity": "normal"
+    },
+    {
+      "id": "VPN-Gateway",
+      "label": "Remote Access VPN",
+      "node_type": "external",
+      "is_entry_point": true,
+      "is_protected_target": false,
+      "sensitivity": "normal"
+    },
+    {
+      "id": "DMZ-Web",
+      "label": "DMZ Public Web Server",
+      "node_type": "server",
+      "is_entry_point": false,
+      "is_protected_target": false,
+      "sensitivity": "normal"
+    },
+    {
+      "id": "Office-PC",
+      "label": "Staff Workstation",
+      "node_type": "workstation",
+      "is_entry_point": false,
+      "is_protected_target": false,
+      "sensitivity": "normal"
+    },
+    {
+      "id": "App-Server",
+      "label": "Internal Application Server",
+      "node_type": "server",
+      "is_entry_point": false,
+      "is_protected_target": false,
+      "sensitivity": "normal"
+    },
+    {
+      "id": "Admin-Jumpbox",
+      "label": "Systems Administration Jumpbox",
+      "node_type": "workstation",
+      "is_entry_point": false,
+      "is_protected_target": false,
+      "sensitivity": "high"
+    },
+    {
+      "id": "Customer-DB",
+      "label": "Customer Database",
+      "node_type": "database",
+      "is_entry_point": false,
+      "is_protected_target": true,
+      "sensitivity": "critical"
+    },
+    {
+      "id": "Finance-DB",
+      "label": "Financial Records Database",
+      "node_type": "database",
+      "is_entry_point": false,
+      "is_protected_target": true,
+      "sensitivity": "critical"
+    }
+  ],
+  "edges": [
+    { "source": "WAN-Gateway", "target": "DMZ-Web" },
+    { "source": "VPN-Gateway", "target": "Office-PC" },
+    { "source": "DMZ-Web", "target": "App-Server" },
+    { "source": "Office-PC", "target": "App-Server" },
+    { "source": "Office-PC", "target": "Admin-Jumpbox" },
+    { "source": "App-Server", "target": "Customer-DB" },
+    { "source": "Admin-Jumpbox", "target": "Customer-DB" },
+    { "source": "Admin-Jumpbox", "target": "Finance-DB" }
+  ],
+  "mitigation": {
+    "disabled_nodes": [
+      "Admin-Jumpbox"
+    ],
+    "disabled_edges": [
+      { "source": "DMZ-Web", "target": "App-Server" }
+    ]
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "schema_version": "1.1",
+  "metadata": {
+    "title": "Enterprise Multi-Stage Conditional Attack Scenario",
+    "author": "Security Operations & Architecture Team",
+    "classification": "Confidential / Simulation Only",
+    "scenario_id": "SCENARIO-2026-M7-001"
+  },
+  "context": [
+    "vpn_access",
+    "unpatched_cve",
+    "db_credentials"
+  ],
+  "nodes": [
+    {
+      "id": "Internet",
+      "label": "External Internet",
+      "node_type": "external",
+      "is_entry_point": true,
+      "is_protected_target": false
+    },
+    {
+      "id": "VPN-Gateway",
+      "label": "Corporate VPN Gateway",
+      "node_type": "gateway",
+      "is_entry_point": false,
+      "is_protected_target": false
+    },
+    {
+      "id": "DMZ-Web",
+      "label": "Public DMZ Web Application Server",
+      "node_type": "server",
+      "is_entry_point": false,
+      "is_protected_target": false
+    },
+    {
+      "id": "Internal-App",
+      "label": "Internal Operations Microservice",
+      "node_type": "server",
+      "is_entry_point": false,
+      "is_protected_target": false
+    },
+    {
+      "id": "Corp-DB",
+      "label": "Corporate Financial Database",
+      "node_type": "database",
+      "is_entry_point": false,
+      "is_protected_target": true,
+      "sensitivity": "critical"
+    }
+  ],
+  "edges": [
+    {
+      "source": "Internet",
+      "target": "VPN-Gateway",
+      "condition": "vpn_access",
+      "weakness": "CWE-306 Missing Authentication for Critical Function",
+      "label": "Establish VPN Tunnel"
+    },
+    {
+      "source": "Internet",
+      "target": "DMZ-Web",
+      "label": "Public HTTP Traffic"
+    },
+    {
+      "source": "VPN-Gateway",
+      "target": "Internal-App",
+      "label": "Internal Management Access"
+    },
+    {
+      "source": "DMZ-Web",
+      "target": "Internal-App",
+      "condition": "unpatched_cve and (not waf_blocking)",
+      "weakness": "CVE-2024-99999 Remote Code Execution",
+      "label": "Exploit Application Vulnerability"
+    },
+    {
+      "source": "Internal-App",
+      "target": "Corp-DB",
+      "condition": "db_credentials or zero_day",
+      "weakness": "CWE-798 Use of Hard-coded Credentials",
+      "label": "Direct Database Connection"
+    }
+  ],
+  "mitigation": {
+    "disabled_edges": [
+      {
+        "source": "Internet",
+        "target": "VPN-Gateway"
+      }
+    ],
+    "disabled_nodes": []
+  }
+}
