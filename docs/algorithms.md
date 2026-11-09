@@ -811,3 +811,20 @@ The active context \(\mathcal{C}\) is resolved using strict priority:
 - **Defensive Deep Copying:** Metadata is deep-copied upon ingestion and report construction to prevent caller mutation from altering stored state.
 - **Deterministic Serialization:** Metadata dictionary keys are recursively sorted upon JSON rendering. Target sensitivities are reported in an additive field `"target_sensitivities"` in `"graph_summary"`, preserving report schema `"1.0"` compatibility.
 - **Zero-Argument Demo Invariance:** Legacy zero-argument execution matches M6 baseline output byte-for-byte in both text and JSON formats.
+# M8 graph and serialization notes
+
+The existing DFS and bounded simple-path algorithms use explicit stacks rather
+than Python recursion, preserving deterministic neighbor order while allowing
+deep modeled chains. BFS remains unchanged.
+
+`DirectedGraph` is the M1-M7 simple graph and retains one representative edge
+per ordered endpoint pair. `MultiDirectedGraph` is an M8 keyed multigraph:
+each eligible `AttackTransition` is represented independently using its UUID
+as the edge key. Multigraph traversal is intentionally deferred.
+
+`GraphProjection.to_multigraph()` applies the same HOST/SERVICE endpoint and
+self-loop/rejected-transition policies without applying simple-graph collision
+selection. M8 security records can be serialized through
+`security_serialization.py`; canonical JSON sorts keys, normalizes aware
+timestamps to UTC, preserves independent input/domain/report schema versions,
+and rejects unsupported or prohibited secret values.

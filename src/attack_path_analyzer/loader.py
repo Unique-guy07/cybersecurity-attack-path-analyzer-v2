@@ -417,3 +417,17 @@ def load_network_from_json(path_or_str: str | Path) -> LoadedNetwork:
         )
 
     return load_network_from_dict(data)
+
+
+def load_security_assessment_bundle(data: dict[str, Any]) -> dict[str, Any]:
+    """Load a canonical M8 bundle without changing legacy network loading."""
+    from .security_serialization import load_assessment_bundle
+
+    return load_assessment_bundle(data)
+
+
+def load_security_assessment_bundle_json(text: str) -> dict[str, Any]:
+    """Load canonical M8 JSON through the domain serializer."""
+    from .security_serialization import load_assessment_bundle_json
+
+    return load_assessment_bundle_json(text)

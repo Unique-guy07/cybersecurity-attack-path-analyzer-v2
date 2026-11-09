@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<nmaprun>
+  <host>
+    <status state="up"/>
+    <address addr="192.0.2.10" addrtype="ipv4"/>
+    <address addr="2001:db8::10" addrtype="ipv6"/>
+    <hostnames><hostname name="web.example"/></hostnames>
+    <ports>
+      <port protocol="tcp" portid="80"><state state="open" reason="syn-ack"/><service name="http" product="nginx" version="1.24"/></port>
+      <port protocol="udp" portid="53"><state state="open|filtered" reason="no-response"/></port>
+      <port protocol="tcp" portid="23"><state state="closed" reason="reset"/></port>
+    </ports>
+    <os><osmatch name="Linux 5.x" accuracy="98"/></os>
+  </host>
+  <host>
+    <status state="down"/>
+    <address addr="192.0.2.11" addrtype="ipv4"/>
+  </host>
+</nmaprun>

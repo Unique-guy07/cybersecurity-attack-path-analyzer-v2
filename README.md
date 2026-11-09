@@ -79,6 +79,12 @@ orchestration, and a scriptable CLI.
 Milestone 7 implements modeled weaknesses, safe AST-based Boolean transition
 conditions, closed-world evaluation, Schema 1.1 conditional networks, and
 metadata preservation.
+Milestone 8 adds immutable security domain records, deterministic graph
+projection, a transition-preserving keyed multigraph, iterative DFS and
+simple-path enumeration, canonical security JSON serialization, and an
+offline domain pipeline. The simple DirectedGraph remains the compatibility
+surface for M1-M7 analysis; MultiDirectedGraph preserves parallel transition
+IDs without adding multigraph traversal.
 
 ## Command-Line Interface (CLI)
 
@@ -171,6 +177,29 @@ import json
 json_str = render_json_report(report)
 json.loads(json_str)               # verify: parses successfully
 ```
+
+Canonical M8 records can be serialized independently:
+
+```python
+from src.attack_path_analyzer import (
+    canonical_json,
+    serialize_assessment_bundle,
+    run_security_assessment_pipeline,
+)
+
+bundle = serialize_assessment_bundle(assessment, assets=assets, hosts=hosts)
+json_text = canonical_json(bundle)  # deterministic, sorted-key JSON
+result = run_security_assessment_pipeline(
+    assessment, assets=assets, hosts=hosts, services=services,
+)
+simple_graph = result.projection.graph
+lossless_graph = result.multigraph
+```
+
+Serialization rejects naive timestamps and prohibited secret fields. Input,
+domain, and report schema versions are retained independently. Legacy offline
+network documents with schema versions 1.0 and 1.1 remain supported by the
+existing loader. The application performs no network access or live scanning.
 
 
 See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the detailed design and

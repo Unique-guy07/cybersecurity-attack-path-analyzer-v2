@@ -331,6 +331,22 @@ class TestBuildAnalysisReport(unittest.TestCase):
 class TestRenderTextReport(unittest.TestCase):
     """Tests for render_text_report."""
 
+    def test_security_metadata_is_deeply_immutable(self) -> None:
+        report = build_analysis_report(
+            _minimal_graph(),
+            security_metadata={
+                "nested": {"items": [{"value": "stable"}]},
+            },
+        )
+        with self.assertRaises(TypeError):
+            report.security_metadata["new"] = "value"  # type: ignore[index]
+        with self.assertRaises(TypeError):
+            report.security_metadata["nested"]["new"] = "value"  # type: ignore[index]
+        with self.assertRaises(AttributeError):
+            report.security_metadata["nested"]["items"].append({"value": "x"})  # type: ignore[union-attr]
+        self.assertIn("Security Assessment Metadata", render_text_report(report))
+        self.assertIn('"security_metadata"', render_json_report(report))
+
     def test_type_error_on_wrong_input(self) -> None:
         with self.assertRaises(TypeError):
             render_text_report("not-a-report")  # type: ignore[arg-type]

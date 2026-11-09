@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from .analysis import EdgeImpact, NodeImpact
 from .graph import DirectedGraph
 from .mitigation import MitigationComparisonResult
+from .security_models import FrozenDict
 from .traversal import PathEnumerationResult
 
 _SIMULATION_NOTE = (
@@ -121,6 +122,7 @@ class AnalysisReport:
     # Optional metadata and target sensitivities (Milestone 7)
     metadata: dict[str, Any] | None = None
     target_sensitivities: dict[str, str] | None = None
+    security_metadata: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.title, str) or not self.title.strip():
@@ -177,6 +179,10 @@ class AnalysisReport:
             self.target_sensitivities, dict
         ):
             raise TypeError("target_sensitivities must be a dictionary or None")
+        if self.security_metadata is not None and not isinstance(
+            self.security_metadata, dict
+        ):
+            raise TypeError("security_metadata must be a dictionary or None")
         if self.metadata is not None:
             from .loader import _validate_metadata_recursively
 
@@ -186,6 +192,14 @@ class AnalysisReport:
         if self.target_sensitivities is not None:
             object.__setattr__(
                 self, "target_sensitivities", dict(self.target_sensitivities)
+            )
+        if self.security_metadata is not None:
+            from .loader import _validate_metadata_recursively
+
+            object.__setattr__(
+                self,
+                "security_metadata",
+                FrozenDict(self.security_metadata),
             )
 
 
@@ -209,6 +223,7 @@ def build_analysis_report(
     extra_warnings: tuple[str, ...] = (),
     metadata: dict[str, Any] | None = None,
     target_sensitivities: dict[str, str] | None = None,
+    security_metadata: dict[str, Any] | None = None,
 ) -> AnalysisReport:
     """Construct an :class:`AnalysisReport` from a graph and pre-computed results.
 
@@ -333,6 +348,7 @@ def build_analysis_report(
         report_warnings=tuple(accumulated_warnings),
         metadata=metadata,
         target_sensitivities=derived_sensitivities,
+        security_metadata=security_metadata,
     )
 
 
@@ -424,6 +440,9 @@ def render_text_report(report: AnalysisReport) -> str:
     if report.metadata:
         lines.append(_section("Scenario Metadata"))
         _render_metadata_lines(report.metadata, lines, indent=2)
+    if report.security_metadata:
+        lines.append(_section("Security Assessment Metadata"))
+        _render_metadata_lines(report.security_metadata, lines, indent=2)
 
     # ------------------------------------------------------------------
     # 3. Graph Summary
@@ -780,6 +799,8 @@ def render_json_report(report: AnalysisReport) -> str:
     }
     if report.metadata is not None:
         doc["metadata"] = _sort_dict_recursively(report.metadata)
+    if report.security_metadata is not None:
+        doc["security_metadata"] = _sort_dict_recursively(report.security_metadata)
     doc["graph_summary"] = graph_summary
     doc["reachability"] = {
         "baseline_reachable_targets": (

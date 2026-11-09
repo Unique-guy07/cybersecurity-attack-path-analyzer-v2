@@ -135,16 +135,19 @@ def dfs_traversal(
 
     visited: set[str] = set()
     result: list[str] = []
+    stack: list[str] = [source]
 
-    def _dfs(node_id: str) -> None:
+    while stack:
+        node_id = stack.pop()
+        if node_id in visited:
+            continue
         visited.add(node_id)
         result.append(node_id)
-        for neighbor in graph.outgoing_neighbors(node_id):
+        neighbors = graph.outgoing_neighbors(node_id)
+        for neighbor in reversed(neighbors):
             edge = graph.get_edge(node_id, neighbor)
             if neighbor not in visited and evaluate_condition(edge.condition, active_context):
-                _dfs(neighbor)
-
-    _dfs(source)
+                stack.append(neighbor)
     return tuple(result)
 
 
@@ -237,48 +240,43 @@ def find_simple_paths(
                     q.append(nbr)
         return False
 
-    def _backtrack(current: str) -> None:
-        nonlocal depth_truncated, path_limit_reached
+    stack: list[tuple[str, tuple[str, ...], int]] = [
+        (source, graph.outgoing_neighbors(source), 0)
+    ]
+
+    while stack and not path_limit_reached:
+        current, neighbors, next_index = stack[-1]
+        if next_index >= len(neighbors):
+            stack.pop()
+            if current != source:
+                path_visited.remove(current)
+                current_path.pop()
+            continue
+
+        stack[-1] = (current, neighbors, next_index + 1)
+        neighbor = neighbors[next_index]
+        if neighbor in path_visited:
+            continue
+
+        edge = graph.get_edge(current, neighbor)
+        if not evaluate_condition(edge.condition, active_context):
+            continue
 
         current_depth = len(current_path) - 1
+        if max_depth is not None and current_depth + 1 > max_depth:
+            if not depth_truncated and _can_reach_target(neighbor):
+                depth_truncated = True
+            continue
 
-        for neighbor in graph.outgoing_neighbors(current):
-            if path_limit_reached:
-                return
-
-            if neighbor in path_visited:
-                # Simple paths cannot repeat vertices; self-loops and cycles are skipped
-                continue
-
-            edge = graph.get_edge(current, neighbor)
-            if not evaluate_condition(edge.condition, active_context):
-                # Edge condition is impassable under active context
-                continue
-
-            # Check edge-count depth limit
-            if max_depth is not None and current_depth + 1 > max_depth:
-                if not depth_truncated and _can_reach_target(neighbor):
-                    depth_truncated = True
-                continue
-
-            if neighbor == target:
-                current_path.append(neighbor)
-                collected_paths.append(tuple(current_path))
-                current_path.pop()
-
-                if max_paths is not None and len(collected_paths) > max_paths:
-                    path_limit_reached = True
-                    return
-            else:
-                current_path.append(neighbor)
-                path_visited.add(neighbor)
-
-                _backtrack(neighbor)
-
-                path_visited.remove(neighbor)
-                current_path.pop()
-
-    _backtrack(source)
+        current_path.append(neighbor)
+        if neighbor == target:
+            collected_paths.append(tuple(current_path))
+            current_path.pop()
+            if max_paths is not None and len(collected_paths) > max_paths:
+                path_limit_reached = True
+        else:
+            path_visited.add(neighbor)
+            stack.append((neighbor, graph.outgoing_neighbors(neighbor), 0))
 
     if path_limit_reached and depth_truncated:
         return PathEnumerationResult(

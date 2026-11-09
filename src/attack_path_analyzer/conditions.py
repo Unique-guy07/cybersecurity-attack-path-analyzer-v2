@@ -153,6 +153,32 @@ def validate_condition_syntax(condition_str: str) -> None:
     _validate_node(tree)
 
 
+def get_condition_identifiers(condition: str | None) -> frozenset[str]:
+    """Extract all propositional variable identifiers from a condition expression.
+
+    Parameters:
+        condition: Propositional expression string, or None for unconditional passability.
+
+    Returns:
+        Frozenset of variable identifier strings referenced in the condition.
+
+    Raises:
+        TypeError: If condition is not str or None.
+        ValueError: If condition syntax or AST is invalid.
+    """
+    if condition is None:
+        return frozenset()
+
+    if not isinstance(condition, str):
+        raise TypeError(f"Condition must be a string or None, got {type(condition).__name__}")
+
+    validate_condition_syntax(condition)
+    tree = ast.parse(condition, mode="eval")
+    return frozenset(
+        node.id for node in ast.walk(tree) if isinstance(node, ast.Name)
+    )
+
+
 def evaluate_condition(
     condition: str | None, context: frozenset[str] | set[str] | None = None
 ) -> bool:
@@ -208,3 +234,10 @@ def evaluate_condition(
         raise ValueError(f"Unexpected AST node during evaluation: {type(node).__name__}")
 
     return _eval_node(tree)
+
+
+__all__ = [
+    "evaluate_condition",
+    "get_condition_identifiers",
+    "validate_condition_syntax",
+]
