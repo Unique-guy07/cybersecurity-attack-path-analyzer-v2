@@ -1,10 +1,41 @@
-"""Core directed-graph types, traversal, critical analysis, mitigation, reporting, loading, and pipeline orchestration."""
+"""Public package exports for M1–M12 core graph, security domain, discovery, host, vulnerability, and transition modules.
+
+M13–M15 capabilities live in dedicated subpackages and should be imported from:
+- ``attack_path_analyzer.risk_scoring`` (M13 risk scoring, aggregation, coverage)
+- ``attack_path_analyzer.remediation`` (M14 hypothetical mitigation simulation & ranking)
+- ``attack_path_analyzer.app`` (M15.1 dual-mode application orchestration)
+- ``attack_path_analyzer.api`` (M15.2 FastAPI REST API)
+"""
 
 from .analysis import (
     EdgeImpact,
     NodeImpact,
     analyze_critical_edges,
     analyze_critical_nodes,
+)
+from .attack_transitions import (
+    AssessmentEntryPoint,
+    CandidateTransition,
+    EvaluationConflictError,
+    ModeledScenarioTransition,
+    PathHop,
+    PathTracer,
+    PathValidationError,
+    ScenarioCredentialContext,
+    TraceableAttackPath,
+    TransitionBuilderResult,
+    TransitionCategory,
+    VariableEvaluationProvenance,
+    derive_path_aggregates,
+    deserialize_attack_path,
+    discover_candidate_transitions,
+    export_assessment_bundle,
+    filter_feasible_paths,
+    generate_deterministic_path_uuid,
+    generate_deterministic_transition_uuid,
+    run_attack_transition_builder,
+    serialize_attack_path,
+    synthesize_transitions,
 )
 from .conditions import (
     evaluate_condition,
@@ -26,6 +57,25 @@ from .discovery import (
     synthesize_discovery_bundle,
 )
 from .graph import DirectedGraph
+from .host_assessment import (
+    AccountPrivilegeInfo,
+    CollectionMode,
+    HardwareMetrics,
+    HostAssessmentAdapter,
+    HostAssessmentConfig,
+    HostAssessmentError,
+    HostAssessmentRun,
+    NetworkInterfaceInfo,
+    PlatformNotSupportedError,
+    RawSystemArtifact,
+    SimulatedSystemAdapter,
+    SoftwarePackage,
+    SystemIdentity,
+    SystemServiceInfo,
+    WindowsSystemAdapter,
+    run_host_assessment,
+    synthesize_host_assessment_bundle,
+)
 from .graph_projection import (
     GraphProjection,
     ProjectionCollision,
@@ -117,6 +167,14 @@ from .traversal import (
     dfs_traversal,
     find_simple_paths,
 )
+from .vulnerability import (
+    VulnerabilityConfig,
+    VulnerabilityCorrelator,
+    correlate_targets,
+    extract_observed_targets,
+    run_vulnerability_correlation,
+    synthesize_findings_bundle,
+)
 
 __all__ = [
     "ALLOWED_ASSESSMENT_STATUSES",
@@ -135,6 +193,13 @@ __all__ = [
     "AuthenticationMode",
     "ConfidenceLevel",
     "CollectionScope",
+    "CollectionMode",
+    "AccountPrivilegeInfo",
+    "HostAssessmentAdapter",
+    "HostAssessmentConfig",
+    "HostAssessmentError",
+    "HostAssessmentRun",
+    "HardwareMetrics",
     "DiscoveryBundle",
     "DiscoveryConfig",
     "DiscoveryRun",
@@ -162,9 +227,11 @@ __all__ = [
     "MultiEdge",
     "Node",
     "NodeImpact",
+    "NetworkInterfaceInfo",
     "Observation",
     "OutOfScopeTargetError",
     "RawScanArtifact",
+    "RawSystemArtifact",
     "PathEnumerationResult",
     "ProjectionCollision",
     "ProjectionGranularity",
@@ -176,8 +243,14 @@ __all__ = [
     "REPORT_SCHEMA_VERSION",
     "SERIALIZATION_SCHEMA_VERSION",
     "Service",
+    "SimulatedSystemAdapter",
+    "SoftwarePackage",
+    "SystemIdentity",
+    "SystemServiceInfo",
     "TransitionEvaluationStatus",
     "VerificationStatus",
+    "PlatformNotSupportedError",
+    "WindowsSystemAdapter",
     "analyze_critical_edges",
     "analyze_critical_nodes",
     "bfs_reachable",
@@ -200,6 +273,8 @@ __all__ = [
     "generate_deterministic_uuid4",
     "parse_nmap_xml",
     "run_network_discovery",
+    "run_host_assessment",
+    "synthesize_host_assessment_bundle",
     "run_analysis_pipeline",
     "run_security_assessment_bundle_pipeline",
     "run_security_assessment_pipeline",
@@ -216,4 +291,32 @@ __all__ = [
     "synthesize_discovery_bundle",
     "validate_condition_syntax",
     "validate_security_records",
+    "VulnerabilityConfig",
+    "VulnerabilityCorrelator",
+    "correlate_targets",
+    "extract_observed_targets",
+    "run_vulnerability_correlation",
+    "synthesize_findings_bundle",
+    "AssessmentEntryPoint",
+    "CandidateTransition",
+    "EvaluationConflictError",
+    "ModeledScenarioTransition",
+    "PathHop",
+    "PathTracer",
+    "PathValidationError",
+    "ScenarioCredentialContext",
+    "TraceableAttackPath",
+    "TransitionBuilderResult",
+    "TransitionCategory",
+    "VariableEvaluationProvenance",
+    "derive_path_aggregates",
+    "deserialize_attack_path",
+    "discover_candidate_transitions",
+    "export_assessment_bundle",
+    "filter_feasible_paths",
+    "generate_deterministic_path_uuid",
+    "generate_deterministic_transition_uuid",
+    "run_attack_transition_builder",
+    "serialize_attack_path",
+    "synthesize_transitions",
 ]

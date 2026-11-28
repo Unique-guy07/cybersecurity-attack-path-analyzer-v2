@@ -188,6 +188,7 @@ class GraphProjection:
         transitions_by_endpoints: dict[tuple[str, str], list[AttackTransition]],
         transition_findings: dict[str, tuple[Finding, ...]],
         transition_evidence: dict[str, tuple[Evidence, ...]],
+        assessment: Assessment | None = None,
     ) -> None:
         self._graph = graph
         self._granularity = granularity
@@ -212,6 +213,7 @@ class GraphProjection:
         self._transitions_by_endpoints = transitions_by_endpoints
         self._transition_findings = transition_findings
         self._transition_evidence = transition_evidence
+        self._assessment = assessment
 
     @classmethod
     def project(
@@ -537,6 +539,7 @@ class GraphProjection:
             transitions_by_endpoints=transitions_by_endpoints,
             transition_findings=transition_findings,
             transition_evidence=transition_evidence,
+            assessment=assessment,
         )
 
     # --- Properties ---
@@ -581,7 +584,44 @@ class GraphProjection:
         """Return the selection policy used during projection."""
         return self._selection_policy
 
+    @property
+    def asset_by_id(self) -> Mapping[str, Asset]:
+        """Return mapping of asset_id to Asset records."""
+        return self._asset_by_id
+
+    @property
+    def host_by_id(self) -> Mapping[str, Host]:
+        """Return mapping of host_id to Host records."""
+        return self._host_by_id
+
+    @property
+    def service_by_asset_id(self) -> Mapping[str, Service]:
+        """Return mapping of service asset_id to Service records."""
+        return self._service_by_asset_id
+
+    @property
+    def assessment(self) -> Assessment | None:
+        """Return the Assessment record associated with this projection, or None."""
+        return self._assessment
+
+    @property
+    def assessment_id(self) -> str | None:
+        """Return the assessment record ID for this projection."""
+        if self._assessment is not None:
+            return self._assessment.record_id
+        if self._asset_by_id:
+            first_asset = next(iter(self._asset_by_id.values()))
+            return first_asset.assessment_id
+        return None
+
     # --- Public Lookup Methods ---
+
+    def get_collision(self, source_node: str, target_node: str) -> ProjectionCollision | None:
+        """Return the ProjectionCollision record for an edge, or None if no collision occurred."""
+        for c in self._collisions:
+            if c.source_node_id == source_node and c.target_node_id == target_node:
+                return c
+        return None
 
     def get_asset(self, node_id: str) -> Asset:
         """Return the Asset record corresponding to a graph node ID.

@@ -811,20 +811,147 @@ The active context \(\mathcal{C}\) is resolved using strict priority:
 - **Defensive Deep Copying:** Metadata is deep-copied upon ingestion and report construction to prevent caller mutation from altering stored state.
 - **Deterministic Serialization:** Metadata dictionary keys are recursively sorted upon JSON rendering. Target sensitivities are reported in an additive field `"target_sensitivities"` in `"graph_summary"`, preserving report schema `"1.0"` compatibility.
 - **Zero-Argument Demo Invariance:** Legacy zero-argument execution matches M6 baseline output byte-for-byte in both text and JSON formats.
-# M8 graph and serialization notes
+---
 
-The existing DFS and bounded simple-path algorithms use explicit stacks rather
+## Graph Projection and Multigraph Serialization (Milestone 8)
+
+The existing DFS and bounded simple-path algorithms (`traversal.py`) use explicit stacks rather
 than Python recursion, preserving deterministic neighbor order while allowing
 deep modeled chains. BFS remains unchanged.
 
-`DirectedGraph` is the M1-M7 simple graph and retains one representative edge
-per ordered endpoint pair. `MultiDirectedGraph` is an M8 keyed multigraph:
+`DirectedGraph` is the M1–M7 simple graph and retains one representative edge
+per ordered endpoint pair. `MultiDirectedGraph` (`multigraph.py`) is an M8 keyed multigraph:
 each eligible `AttackTransition` is represented independently using its UUID
 as the edge key. Multigraph traversal is intentionally deferred.
 
-`GraphProjection.to_multigraph()` applies the same HOST/SERVICE endpoint and
+`GraphProjection.to_multigraph()` (`graph_projection.py`) applies the same `HOST`/`SERVICE` endpoint and
 self-loop/rejected-transition policies without applying simple-graph collision
 selection. M8 security records can be serialized through
 `security_serialization.py`; canonical JSON sorts keys, normalizes aware
 timestamps to UTC, preserves independent input/domain/report schema versions,
 and rejects unsupported or prohibited secret values.
+
+---
+
+## Scope-Enforced Network Discovery and XML Parsing (Milestone 9)
+
+Implemented in `src/attack_path_analyzer/discovery/` (`scope.py`, `parser.py`, `adapters.py`, `synthesizer.py`, `engine.py`):
+
+- **Literal IP/CIDR Authorization (`CollectionScope`):** Normalizes IPv4 and IPv6 addresses and CIDR networks using `ipaddress`, never performs DNS resolution, rejects bare hostnames, and evaluates `excluded_networks` before `included_networks` so exclusions always take precedence (`validate_target` raises `OutOfScopeTargetError` fail-closed).
+- **Safe Nmap XML Parsing (`parse_nmap_xml`):** Enforces byte-size bounds (`DiscoveryConfig.max_xml_size_bytes`), rejects DTD/XML entity declarations, and normalizes port (`open`, `closed`, `filtered`, `unfiltered`, `open|filtered`) and host responsiveness states.
+- **Controlled Adapters:** `SimulatedDiscoveryAdapter` replays local XML artifacts offline; `SocketDiscoveryAdapter` performs bounded TCP connect checks; `NmapDiscoveryAdapter` invokes `nmap` via `subprocess.run(..., shell=False)` with fixed flags (`-n`, `-oX -`, `--host-timeout`, `-sT`/`-sU`, `-p`) over `CollectionScope`-validated literal IP targets only.
+- **Epistemic Boundary (`synthesize_discovery_bundle`):** Produces Level 1 (`Observation`, `Evidence`) and Level 2 (`Asset`, `Host`, `Service`) records with deterministic UUIDv4 identifiers (`generate_deterministic_uuid4`) and emits zero `Finding` or `AttackTransition` records.
+
+---
+
+## Host Assessment Boundary (Milestone 10)
+
+Implemented in `src/attack_path_analyzer/host_assessment/` (`adapters.py`, `windows.py`, `synthesizer.py`, `engine.py`):
+
+M10 host assessment remains separate from graph construction. It normalizes
+local system identity, network interfaces, installed software, services,
+hardware metrics, and non-secret account/privilege metadata into M8
+observations, evidence, assets, hosts, and services. It emits no `Finding` or
+`AttackTransition` records. `SimulatedSystemAdapter` provides deterministic
+offline fixture replay; `WindowsSystemAdapter` uses read-only Windows IP
+Helper, Registry (`KEY_READ`), and Service Control Manager query APIs and does
+not collect credentials, environment variables, process command lines, or
+personal files.
+
+---
+
+## Vulnerability Intelligence and Contextual Correlation (Milestone 11)
+
+Implemented in `src/attack_path_analyzer/vulnerability/` (`cpe.py`, `version.py`, `nvd.py`, `cisa.py`, `cache.py`, `correlator.py`, `synthesizer.py`, `engine.py`):
+
+- **Product & CPE 2.3 Identification (`cpe.py`):** `normalize_name()` strips trademark symbols and collapses whitespace/casing for lookup against `CpeAliasRegistry`. Unknown products remain unresolved (never guessed with wildcards), and multi-candidate matches preserve explicit `AMBIGUOUS` status.
+- **Multi-Family Version Evaluation (`version.py`):** Evaluates version boundaries (`versionStartIncluding`/`Excluding`, `versionEndIncluding`/`Excluding`, exact match) across SemVer, OpenSSL/OpenSSH patch formats, Windows 4-part builds, Linux package versions, and CalVer, returning `INDETERMINATE` / `INDETERMINATE_BACKPORT` rather than guessing when comparisons cannot be proven.
+- **Contextual NVD Configuration Tree & KEV Evaluation (`correlator.py`):** Recursively evaluates nested NVD `AND`/`OR` configuration nodes and `negate` flags under three-valued logic (`APPLICABLE`, `NOT_APPLICABLE`, `INDETERMINATE`), checking non-vulnerable environmental prerequisites against `AssessmentInventoryContext` and enriching matches with CISA KEV metadata.
+- **Transactional Cache & Unverified Synthesis (`cache.py`, `synthesizer.py`):** `SqliteVulnerabilityCache` stores normalized advisories/KEV entries locally in SQLite; `synthesize_findings_bundle` maps matches to deterministic `Finding` and advisory `Evidence` records while strictly retaining `VerificationStatus.UNVERIFIED` and generating zero `AttackTransition` records.
+
+---
+
+## Attack Transition Builder and Real-World Evidence Integration (Milestone 12)
+
+Milestone 12 integrates discovered network topology (M9), host assessment records (M10),
+and vulnerability correlation findings (M11) with the M8 security graph architecture.
+It synthesizes evidence-backed attack transitions, evaluates propositional conditions across
+a 3-stage lifecycle under 3-valued Kleene logic, and constructs validated, immutable attack paths.
+
+### 1. Reachability Classification and Eligibility
+
+Candidate transitions are evaluated against strict reachability rules:
+- **Class 1 (Direct Scanner Vantage):** Source host has an explicit operator `AssessmentEntryPoint` and target service port is observed open. Inferred reachability confidence is `MEDIUM`.
+- **Class 2 (Explicit Routing Configuration):** Configured network route between subnets (reserved).
+- **Class 3 (Same-Subnet Inference):** Source and target hosts have observed interfaces in the same IPv4 CIDR subnet. Strictly assigned `ConfidenceLevel.LOW`; cannot independently authorize exploitation without open-port evidence.
+- **Class 4 (Unknown Cross-Subnet):** Different subnets without routing configuration. Candidate is rejected fail-closed with reason `unknown_cross_subnet_reachability`.
+
+For `NETWORK_SERVICE_EXPLOIT` transitions, candidate eligibility requires:
+1. Valid source and destination assets (self-loops prohibited).
+2. Service port observed open (filtered/closed ports rejected without mutating observations).
+3. Vulnerability finding status is confirmed.
+4. CVSS attack vector is Network (`AV:N`).
+5. Supported reachability relationship (Class 1 or Class 3).
+
+### 2. Three-Valued Kleene Propositional Logic
+
+Transition conditions are evaluated using three-valued Kleene logic over \(\{\text{True}, \text{False}, \text{Unknown} (\text{None})\}\):
+- \(\mathbf{not} \text{ None} \to \text{None}\)
+- \(\text{True } \mathbf{and} \text{ None} \to \text{None}\), \(\text{False } \mathbf{and} \text{ None} \to \text{False}\)
+- \(\text{True } \mathbf{or} \text{ None} \to \text{True}\), \(\text{False } \mathbf{or} \text{ None} \to \text{None}\)
+
+### 3. Three-Stage Transition Lifecycle
+
+- **Stage A (Synthesis):** Newly synthesized transitions have `evaluation_status = NOT_EVALUATED` and `verification_status = UNVERIFIED`. Initial provenance records are bound with status `INCOMPLETE` for unobserved defensive controls.
+- **Stage B (Open-World Baseline Evaluation):** Unobserved defensive variables (`firewall_blocked`, `exploit_mitigated`) evaluate to `None` (Unknown). Propositional condition evaluates to `None` \(\to\) `TransitionEvaluationStatus.EVALUATION_INCOMPLETE`. Paths remain structural-only (`is_conditionally_feasible = False`).
+- **Stage C (Scenario Evaluation):** Explicit scenario variables are supplied. If scenario values contradict empirical observations, `EvaluationConflictError` is raised fail-closed. If all conditions evaluate to `True`, status becomes `CONDITIONS_SATISFIED` (`is_conditionally_feasible = True`).
+
+### 4. Deterministic UUID Generation
+
+All transition and path UUIDs are generated deterministically using SHA-256 namespace hashing:
+- For transitions: `SHA256(assessment_id || category || source_asset_id || target_asset_id || finding_id)`
+- For paths: `SHA256(assessment_id || transition_ids || node_sequence)`
+- RFC 4122 compliance is enforced by setting `time_hi_and_version = (b[6] & 0x0f) | 0x40` (Version 4) and `clock_seq_hi_and_reserved = (b[8] & 0x3f) | 0x80` (Variant 1).
+
+### 5. Path Construction and Validation
+
+- **PathHop:** Immutable, frozen dataclass capturing a directed hop between projected graph nodes, its representative transition, alternative transitions, and supporting findings/evidence.
+- **TraceableAttackPath:** Immutable, frozen dataclass capturing an end-to-end attack path, sequence of hops, node sequence, and derived aggregates.
+- **Decoupled Verification:** `path_verified` is strictly `False`. Verification requires external active testing.
+- **Three-Layer Validation:**
+  - *Layer 1 (Hop-level):* Validates node IDs and transition endpoints in `PathHop`.
+  - *Layer 2 (Path-level):* Validates consecutive hop chaining and aggregate integrity in `TraceableAttackPath`.
+  - *Layer 3 (Pipeline-level):* Public entry points (`filter_feasible_paths`, `serialize_attack_path`, `export_assessment_bundle`) validate edge existence and endpoint projection against `GraphProjection`, rejecting forged paths fail-closed.
+
+### 6. Complexity Analysis
+
+| Operation | Time Complexity | Space Complexity |
+|---|---|---|
+| Candidate Discovery | \(O(\|F\| \cdot (\|A\| + \|H\| + \|S\| + \|O\|))\) | \(O(\|C\|)\) |
+| Transition Synthesis | \(O(\|C\| \log \|C\|)\) | \(O(\|T\|)\) |
+| AST Condition Evaluation | \(O(\|V_{\text{AST}}\|)\) | \(O(\text{depth})\) |
+| Path Tracing & Hop Validation | \(O(K \cdot L \cdot \|E_{\text{multigraph}}\|)\) | \(O(K \cdot L)\) |
+| Feasibility Filtering | \(O(K \cdot L)\) | \(O(K)\) |
+| Bundle Export Serialization | \(O(\|R\| + K \cdot L)\) | \(O(\|R\| + K \cdot L)\) |
+
+---
+
+## Risk Scoring, Aggregation, and Prioritization (Milestone 13)
+
+Implemented in `src/attack_path_analyzer/risk_scoring/` (`models.py`, `scoring.py`, `aggregation.py`, `coverage.py`, `resolver.py`, `canonical.py`):
+
+- **Seven Mutually Exclusive Lifecycle Views (`RiskView`):** Classifies finding, transition, and path scores into `accepted`, `potential_unverified`, `potential_incomplete`, `structural`, `blocked`, `scenario`, and `rejected`. Because M12 enforces `TraceableAttackPath.path_verified == False`, traced attack paths never qualify for `accepted` (`accepted_eligible=False`).
+- **Path Precedence & Bottleneck Aggregation (`scoring.py`):** Under `m13-v2` (Revision 7), `score_attack_path` selects one authoritative view per logical path (`REJECTED > SCENARIO > BLOCKED > STRUCTURAL > POTENTIAL_INCOMPLETE > POTENTIAL_UNVERIFIED`) and aggregates hop-level scores without conflating unverified findings with confirmed risk.
+- **View-Isolated Assessment Summary & Coverage (`aggregation.py`, `coverage.py`):** `build_assessment_risk_summary` computes bounded `(minimum, maximum)` technical and business intervals independently per `(view, dimension)` bucket (`_compute_maxima_for_bucket`), derives per-asset summaries, and runs `evaluate_coverage` to track observation coverage states conservatively.
+- **Deterministic Multi-Key Prioritization (`prioritize_risks`):** Filters scores strictly to one `RiskView` with finite bounds and orders them by `(-state_rank, -score_max, -conf_rank, -verif_rank, -bottleneck, hop_count, score_id)`.
+
+---
+
+## Defensive Mitigation Simulation and Remediation Ranking (Milestone 14)
+
+Implemented in `src/attack_path_analyzer/remediation/` (`models.py`, `grouping.py`, `simulator.py`, `comparator.py`, `recommender.py`, `reporting.py`):
+
+- **Logical-Path Grouping (`grouping.py`):** `group_path_scores_by_logical_path` groups path `RiskScore` records by `(assessment_id, path_id)` and selects `dominant_score` using M13 Revision 7 precedence so diagnostic/view records are never double-counted.
+- **Non-Destructive What-If Simulation (`simulator.py`):** Evaluates a combined `DomainMitigationScenario` of five action types (`FIREWALL_BLOCK`, `PATCH_FINDING`, `DISABLE_SERVICE`, `ISOLATE_ASSET`, `CONDITION_OVERRIDE`) without mutating baseline M8–M13 records. Rejects conflicting condition overrides (`MitigationConflictError`) and enforces service-asset granularity on `DISABLE_SERVICE`.
+- **Mitigated Re-Projection & Truncation-Safe Reachability:** Constructs a mitigated `GraphProjection` using `mitigated_selector` (which promotes unblocked parallel alternatives over `CONDITIONS_NOT_SATISFIED` transitions), re-runs M12 `PathTracer.trace_paths`, checks per-pair enumeration completeness via `find_simple_paths(..., ignore_conditions=True).truncated` (marking unreached targets `REACHABILITY_UNKNOWN` whenever enumeration is truncated), and re-scores via M13 `m13-v2`.
+- **Remediation Candidate Generation & Ranking (`recommender.py`):** `generate_candidate_mitigations` extracts candidate single-action mitigations from baseline paths/findings/services, simulates each independently, and `recommend_remediations` ranks them deterministically by `(-technical_peak_reduction, -business_peak_reduction, -paths_eliminated_or_blocked, action_type, action_id)`. Every comparison and recommendation retains `VerificationStatus.UNVERIFIED` and `SIMULATION_DISCLAIMER`.

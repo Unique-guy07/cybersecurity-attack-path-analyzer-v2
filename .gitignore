@@ -14,3 +14,9 @@ build/
 *.egg-info/
 .mypy_cache/
 .ruff_cache/
+*.db
+*.sqlite
+*.sqlite3
+
+# Local backups
+backups/

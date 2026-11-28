@@ -1,2 +1,12 @@
-# M1-M7 currently uses only Python standard-library modules.
-# No third-party runtime dependencies are required.
+# Analytical and CLI Core (M1–M14):
+#   Uses Python standard-library modules only; no third-party runtime packages are required for M1–M14.
+#
+# Full Web Application Backend (M15):
+#   Introduces FastAPI, Pydantic v2, Uvicorn, and python-multipart (plus httpx for FastAPI TestClient tests).
+#   All package metadata and runtime/test dependencies are declared centrally in pyproject.toml.
+#
+# Do NOT rely on requirements.txt alone to install the full M15 web backend.
+# Instead, install from pyproject.toml in a virtual environment:
+#   python -m pip install -e . --no-build-isolation
+# Or, to include optional test dependencies (httpx):
+#   python -m pip install -e ".[test]" --no-build-isolation

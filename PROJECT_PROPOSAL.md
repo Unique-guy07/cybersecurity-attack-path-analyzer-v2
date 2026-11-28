@@ -77,16 +77,9 @@ acceptance criteria are defined in [PROJECT_SPEC.md](PROJECT_SPEC.md).
 
 ## Current status
 
-**Milestone 7: modeled weaknesses, Boolean conditions, and scenario metadata implemented.**
+**Original proposal baseline (M0–M7):** Milestones 1 through 7 established the typed node model, directed adjacency-list graph, BFS/DFS traversal and bounded simple attack-path enumeration, critical-node and critical-edge analysis, defensive mitigation scenarios, structured plain-text and JSON reporting, offline JSON network ingestion, pipeline orchestration, CLI execution, modeled weaknesses, safe AST propositional condition evaluation, and Schema 1.1 conditional support.
 
-The typed node model, directed adjacency-list graph, validation, mutation and
-query operations, graph copying, BFS reachability, shortest-path calculation,
-DFS traversal, simple attack-path enumeration, critical-node and critical-edge
-analysis, defensive mitigation scenarios, baseline-versus-mitigated comparison,
-structured plain-text and JSON reporting, offline JSON network ingestion,
-reusable analysis pipeline orchestration, interactive/CLI execution, modeled weaknesses,
-safe AST propositional condition evaluation, Schema 1.1 conditional support,
-and comprehensive unit and integration tests are implemented.
+**Current repository status (M1–M15 completed):** Subsequent milestones (M8–M15) extended this original proposal with unified security models and multigraph projections (M8), scope-enforced discovery (M9), read-only host assessment (M10), offline-first vulnerability correlation (M11), evidence-backed transition synthesis and 3-valued Kleene path tracing (M12), multi-view risk scoring (M13), hypothetical domain mitigation simulation and remediation ranking (M14), and a FastAPI + React web application with final stabilization (M15 / M15.5). See [README.md](README.md) and [docs/M15_5_FINAL_STABILIZATION_REPORT.md](docs/M15_5_FINAL_STABILIZATION_REPORT.md) for the implemented M1–M15 system.
 
 
 

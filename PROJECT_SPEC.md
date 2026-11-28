@@ -1,5 +1,8 @@
 # Project Specification
 
+> [!NOTE]
+> **Scope & Historical Context:** This specification records the original **Milestones 0–7 (M0–M7)** core directed-graph engine design and requirements. Subsequent milestones (**M8–M15**) extended the project with unified security domain models, scope-enforced network discovery, read-only host assessment, vulnerability correlation, attack transition synthesis, risk scoring, hypothetical domain mitigation simulation, a FastAPI backend, and a React frontend. For the current M1–M15 architecture and behavior, see [README.md](README.md), [docs/ARCHITECTURE_REVIEW_AND_M8_SPECIFICATION.md](docs/ARCHITECTURE_REVIEW_AND_M8_SPECIFICATION.md), [docs/M14_ARCHITECTURE_AND_IMPLEMENTATION_PLAN.md](docs/M14_ARCHITECTURE_AND_IMPLEMENTATION_PLAN.md), and [docs/M15_5_FINAL_STABILIZATION_REPORT.md](docs/M15_5_FINAL_STABILIZATION_REPORT.md).
+
 ## 1. Purpose and status
 
 This document defines the design for the Cybersecurity Attack-Path and

@@ -159,12 +159,14 @@ def find_simple_paths(
     context: frozenset[str] | set[str] | None = None,
     max_paths: int | None = 100,
     max_depth: int | None = None,
+    ignore_conditions: bool = False,
 ) -> PathEnumerationResult:
     """Enumerate simple directed paths from source to target subject to resource limits.
 
     A simple path does not repeat any vertex.
     Path depth is strictly defined as the number of directed edges in the path.
-    Edges with conditions that evaluate to False under context are pruned.
+    Edges with conditions that evaluate to False under context are pruned unless
+    ignore_conditions is True.
 
     Parameters:
         graph: The directed graph to search.
@@ -173,6 +175,7 @@ def find_simple_paths(
         context: Active condition identifiers.
         max_paths: Maximum number of simple paths to return. Must be positive if specified.
         max_depth: Maximum number of edges in a path. Must be non-negative if specified.
+        ignore_conditions: If True, edge conditions are ignored to find all structural graph paths.
 
     Returns:
         PathEnumerationResult containing the tuple of paths, truncation flag, and warning.
@@ -235,7 +238,7 @@ def find_simple_paths(
                 return True
             for nbr in graph.outgoing_neighbors(curr):
                 edge = graph.get_edge(curr, nbr)
-                if nbr not in visited and evaluate_condition(edge.condition, active_context):
+                if nbr not in visited and (ignore_conditions or evaluate_condition(edge.condition, active_context)):
                     visited.add(nbr)
                     q.append(nbr)
         return False
@@ -259,7 +262,7 @@ def find_simple_paths(
             continue
 
         edge = graph.get_edge(current, neighbor)
-        if not evaluate_condition(edge.condition, active_context):
+        if not ignore_conditions and not evaluate_condition(edge.condition, active_context):
             continue
 
         current_depth = len(current_path) - 1
