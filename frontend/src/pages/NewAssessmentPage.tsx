@@ -12,6 +12,44 @@ const defaultNetwork = `{
 
 type SecurityInputKind = "nmap_xml" | "bundle_json";
 
+interface DiscoveredXmlHost {
+  ip: string;
+  hostname?: string;
+}
+
+function parseHostsFromNmapXml(xmlText: string): DiscoveredXmlHost[] {
+  try {
+    const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+    if (doc.querySelector("parsererror")) return [];
+    const hosts: DiscoveredXmlHost[] = [];
+    for (const hostEl of Array.from(doc.querySelectorAll("nmaprun > host"))) {
+      const addrEl = hostEl.querySelector('address[addrtype="ipv4"]') ?? hostEl.querySelector("address");
+      const ip = addrEl?.getAttribute("addr")?.trim();
+      if (!ip) continue;
+      const hostname = hostEl.querySelector("hostnames > hostname")?.getAttribute("name")?.trim() || undefined;
+      hosts.push({ ip, hostname });
+    }
+    return hosts;
+  } catch {
+    return [];
+  }
+}
+
+function parseModeledReachability(raw: string): Array<{ source_host: string; target_host: string }> {
+  return raw
+    .split(/\r?\n|,/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const parts = line.includes("->") ? line.split("->") : line.split(">");
+      if (parts.length !== 2) return null;
+      const source_host = parts[0].trim();
+      const target_host = parts[1].trim();
+      return source_host && target_host ? { source_host, target_host } : null;
+    })
+    .filter((item): item is { source_host: string; target_host: string } => item !== null);
+}
+
 export function NewAssessmentPage() {
   const navigate = useNavigate();
   const [mode, setMode] = useState<AssessmentMode>("security_assessment");
@@ -24,10 +62,35 @@ export function NewAssessmentPage() {
   const [scenarioContextText, setScenarioContextText] = useState("");
   const [scope, setScope] = useState("");
   const [targets, setTargets] = useState("");
+  const [entryPointHosts, setEntryPointHosts] = useState("");
+  const [protectedTargetHosts, setProtectedTargetHosts] = useState("");
+  const [modeledReachabilityText, setModeledReachabilityText] = useState("");
+  const [discoveredHosts, setDiscoveredHosts] = useState<DiscoveredXmlHost[]>([]);
   const [file, setFile] = useState<File>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [success, setSuccess] = useState("");
+
+  async function handleNmapFileChange(selected: File | undefined) {
+    setFile(selected);
+    if (!selected) {
+      setDiscoveredHosts([]);
+      return;
+    }
+    if (typeof selected.text === "function") {
+      const text = await selected.text();
+      setDiscoveredHosts(parseHostsFromNmapXml(text));
+    }
+  }
+
+  function appendHostToken(current: string, setter: (next: string) => void, ip: string) {
+    const tokens = current.split(",").map((item) => item.trim()).filter(Boolean);
+    if (tokens.includes(ip)) {
+      setter(tokens.filter((item) => item !== ip).join(", "));
+    } else {
+      setter([...tokens, ip].join(", "));
+    }
+  }
 
   function switchMode(nextMode: AssessmentMode) {
     setMode(nextMode);
@@ -86,6 +149,25 @@ export function NewAssessmentPage() {
         setError("Provide at least one authorized network scope.");
         return;
       }
+      const parsedReachability = parseModeledReachability(modeledReachabilityText);
+      if (modeledReachabilityText.trim() && parsedReachability.length === 0) {
+        setError("Format modelled reachability as 'source_host -> target_host' (one per line or comma separated).");
+        return;
+      }
+      let parsedNmapScenarioContext: Record<string, unknown> | undefined;
+      if (scenarioContextText.trim()) {
+        try {
+          const rawCtx = JSON.parse(scenarioContextText);
+          if (!rawCtx || typeof rawCtx !== "object" || Array.isArray(rawCtx)) {
+            setError("Scenario context JSON must be an object.");
+            return;
+          }
+          parsedNmapScenarioContext = rawCtx as Record<string, unknown>;
+        } catch {
+          setError("Scenario context input must be valid JSON.");
+          return;
+        }
+      }
       payload = {
         assessment_mode: mode,
         name: name.trim(),
@@ -94,6 +176,10 @@ export function NewAssessmentPage() {
         granularity,
         scope: { included, excluded: [] },
         targets: targets.split(",").map((item) => item.trim()).filter(Boolean),
+        entry_point_hosts: entryPointHosts.split(",").map((item) => item.trim()).filter(Boolean),
+        protected_target_hosts: protectedTargetHosts.split(",").map((item) => item.trim()).filter(Boolean),
+        modeled_reachability: parsedReachability,
+        scenario_context: parsedNmapScenarioContext ?? {},
         config: { max_paths: 100 },
       };
     } else {
@@ -238,8 +324,44 @@ export function NewAssessmentPage() {
             <label key="nmap-upload" className="span-2 upload-zone">
               <FileUp size={22} />
               <span><strong>Nmap XML upload</strong><small>Uploaded evidence only; this does not perform a live scan.</small></span>
-              <input key="nmap-file-input" type="file" accept=".xml,text/xml,application/xml" onChange={(event) => setFile(event.target.files?.[0])} />
+              <input key="nmap-file-input" type="file" accept=".xml,text/xml,application/xml" onChange={(event) => void handleNmapFileChange(event.target.files?.[0])} />
               {file && <em><UploadCloud size={15} />{file.name}</em>}
+            </label>
+            <label key="nmap-entry-points">
+              Entry point hosts (IPs or hostnames)
+              <input key="nmap-ep-input" value={entryPointHosts} onChange={(event) => setEntryPointHosts(event.target.value)} placeholder="e.g. 172.16.50.10" />
+              {discoveredHosts.length > 0 && (
+                <div className="chip-row">
+                  {discoveredHosts.map((h) => (
+                    <button type="button" className="chip-button" key={`ep-${h.ip}`} onClick={() => appendHostToken(entryPointHosts, setEntryPointHosts, h.ip)}>
+                      {h.hostname ? `${h.ip} (${h.hostname})` : h.ip}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </label>
+            <label key="nmap-protected-targets">
+              Protected target hosts (IPs or hostnames)
+              <input key="nmap-pt-input" value={protectedTargetHosts} onChange={(event) => setProtectedTargetHosts(event.target.value)} placeholder="e.g. 172.16.50.13" />
+              {discoveredHosts.length > 0 && (
+                <div className="chip-row">
+                  {discoveredHosts.map((h) => (
+                    <button type="button" className="chip-button" key={`pt-${h.ip}`} onClick={() => appendHostToken(protectedTargetHosts, setProtectedTargetHosts, h.ip)}>
+                      {h.hostname ? `${h.ip} (${h.hostname})` : h.ip}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </label>
+            <label key="nmap-modeled-reachability" className="span-2">
+              Modelled cross-subnet reachability (optional)
+              <textarea key="nmap-reach-textarea" value={modeledReachabilityText} onChange={(event) => setModeledReachabilityText(event.target.value)} rows={3} spellCheck={false} placeholder={"10.50.1.10 -> 10.50.2.10\n10.50.2.10 -> 10.50.3.10"} />
+              <small>Explicitly models cross-subnet connections as MODELED / UNVERIFIED without relaxing Class 4 rules.</small>
+            </label>
+            <label key="nmap-scenario-ctx" className="span-2">
+              Scenario context JSON (optional)
+              <textarea key="nmap-ctx-textarea" value={scenarioContextText} onChange={(event) => setScenarioContextText(event.target.value)} rows={2} spellCheck={false} placeholder='{"network_reachable": true, "firewall_blocked": false, "exploit_mitigated": false}' />
+              <small>Leave blank for open-world baseline (POTENTIAL_INCOMPLETE when defensive telemetry is unobserved), or supply explicit scenario assumptions for Stage C POTENTIAL_UNVERIFIED evaluation.</small>
             </label>
           </>
         ) : (

@@ -88,6 +88,64 @@ describe("M15.5 frontend workflows and safety rendering", () => {
     expect(screen.getByText("80.0 (Complete)")).toBeInTheDocument();
   });
 
+  it("distinguishes none identified from confirmed low and assessed clean and renders asset metadata", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResp({
+          assessment_id: "a1",
+          warnings: [
+            "Vulnerability intelligence source is unavailable: no NVD cache or vulnerability provider configured in offline mode. Vulnerability correlation was not performed.",
+          ],
+          summary: {
+            calculation_version: "m13-v2",
+            accepted_maxima: [{ view: "accepted", dimension: "technical", minimum: null, maximum: null, score_status: "unavailable" }],
+            potential_unverified_maxima: [{ view: "potential_unverified", dimension: "technical", minimum: null, maximum: null, score_status: "unavailable" }],
+            maxima: [],
+            asset_summaries: [
+              {
+                asset_id: "host-uuid-1",
+                asset_name: "localhost (127.0.0.1)",
+                asset_type: "host",
+                risk_presence: "none",
+                coverage_state: "assessment_incomplete",
+                maxima: [],
+              },
+              {
+                asset_id: "svc-uuid-1",
+                asset_name: "mysql (3306/tcp) — MySQL 8.0.46",
+                asset_type: "service",
+                asset_detail: "localhost",
+                risk_presence: "none",
+                coverage_state: "assessed_clean",
+                maxima: [],
+              },
+            ],
+            coverage_counts: { assessment_incomplete: 1, assessed_clean: 1 },
+            rejected_counts: { rejected_scores: 0 },
+          },
+        })
+      )
+    );
+    render(
+      <MemoryRouter initialEntries={["/assessments/a1/risk"]}>
+        <Routes>
+          <Route path="/assessments/:assessmentId/risk" element={<RiskPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByText("localhost (127.0.0.1)")).toBeInTheDocument();
+    expect(screen.getByText("mysql (3306/tcp) — MySQL 8.0.46")).toBeInTheDocument();
+    expect(screen.getByText(/vulnerability intelligence source is unavailable/i)).toBeInTheDocument();
+    const noneBadge = screen.getByText("None Identified");
+    expect(noneBadge).toHaveClass("badge-info");
+    expect(noneBadge).not.toHaveClass("badge-safe");
+    expect(screen.queryByText("Low")).not.toBeInTheDocument();
+    const cleanBadges = screen.getAllByText("Assessed Clean");
+    expect(cleanBadges.length).toBeGreaterThanOrEqual(1);
+    expect(cleanBadges[0]).toHaveClass("badge-safe");
+  });
+
   it("renders M14 recommendations and simulation safety disclaimer with UNVERIFIED status", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -206,5 +264,88 @@ describe("M15.5 frontend workflows and safety rendering", () => {
     expect(screen.queryByRole("link", { name: /findings/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /risk analysis/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /recommendations/i })).not.toBeInTheDocument();
+  });
+
+  it("distinguishes missing vulnerability source from clean findings empty states", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResp({
+          assessment_id: "a1",
+          findings: [],
+          warnings: [
+            "Vulnerability intelligence source is unavailable: no NVD cache or vulnerability provider configured.",
+          ],
+        })
+      )
+    );
+    render(
+      <MemoryRouter initialEntries={["/assessments/a1/findings"]}>
+        <Routes>
+          <Route path="/assessments/:assessmentId/findings" element={<FindingsPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByText("Required vulnerability evidence unavailable")).toBeInTheDocument();
+  });
+
+  it("rejects raw IP addresses in SimulationsPage and suggests transition UUIDs from paths", async () => {
+    const validTid = "11111111-1111-4111-8111-111111111111";
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/topology")) {
+        return jsonResp({
+          assessment_id: "a1",
+          nodes: [
+            { id: "n1", label: "web-01" },
+            { id: "n2", label: "db-01" },
+          ],
+          edges: [],
+        });
+      }
+      if (url.endsWith("/paths")) {
+        return jsonResp({
+          assessment_id: "a1",
+          paths: [
+            {
+              path_id: "p1",
+              hops: [
+                {
+                  source_node_id: "n1",
+                  target_node_id: "n2",
+                  representative_transition: {
+                    transition_id: validTid,
+                    label: "Exploit CVE-2023-48795 on ssh:22",
+                  },
+                },
+              ],
+            },
+          ],
+        });
+      }
+      if (url.endsWith("/findings")) return jsonResp({ assessment_id: "a1", findings: [] });
+      if (url.endsWith("/recommendations")) return jsonResp({ assessment_id: "a1", recommendations: [] });
+      return jsonResp({ assessment_id: "a1", assessment_mode: "security_assessment" });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <MemoryRouter initialEntries={["/assessments/a1/simulations"]}>
+        <Routes>
+          <Route path="/assessments/:assessmentId/simulations" element={<SimulationsPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const chip = await screen.findByRole("button", { name: /Exploit CVE-2023-48795 on ssh:22 \[web-01 → db-01\]/i });
+    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Block exposed service/i), { target: { value: "Block SSH" } });
+    fireEvent.change(screen.getByPlaceholderText(/UUIDs from backend results/i), { target: { value: "172.16.50.10" } });
+    fireEvent.click(screen.getByRole("button", { name: /run hypothetical simulation/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/requires backend UUIDs/i);
+    expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining("/simulations"), expect.anything());
+
+    fireEvent.change(screen.getByPlaceholderText(/UUIDs from backend results/i), { target: { value: "" } });
+    fireEvent.click(chip);
+    expect((screen.getByPlaceholderText(/UUIDs from backend results/i) as HTMLInputElement).value).toBe(validTid);
   });
 });

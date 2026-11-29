@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -sT -sV -O -oX 05_industrial_it_ot_network.xml 10.50.1.0/24 10.50.2.0/24 10.50.3.0/24" start="1764397200" startstr="Sun Nov 29 06:20:00 2026" version="7.95" xmloutputversion="1.05">
+  <scaninfo type="connect" protocol="tcp" numservices="1000" services="1-1024,1433,2575,3306,3389,4840,5432,6379,8080,8443,20000"/>
+  <verbose level="0"/>
+  <debugging level="0"/>
+  <host starttime="1764397200" endtime="1764397226">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="10.50.1.10" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="it-erp-01.gridworks.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="22">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="ssh" product="OpenSSH" version="9.6p1" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="443">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="https" product="Apache httpd" version="2.4.58" method="probed" conf="10"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Linux 6.1" accuracy="96"/>
+    </os>
+  </host>
+  <host starttime="1764397200" endtime="1764397226">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="10.50.1.20" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="it-eng-ws-01.gridworks.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="445">
+        <state state="filtered" reason="no-response" reason_ttl="64"/>
+        <service name="microsoft-ds" method="table" conf="3"/>
+      </port>
+      <port protocol="tcp" portid="3389">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="ms-wbt-server" product="Microsoft Terminal Services" version="10.0.19045" method="probed" conf="10"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Microsoft Windows 10 22H2" accuracy="96"/>
+    </os>
+  </host>
+  <host starttime="1764397200" endtime="1764397226">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="10.50.2.10" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="dmz-jump-01.gridworks.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="22">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="ssh" product="OpenSSH" version="9.4p1" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="443">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="https" product="nginx" version="1.24.0" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="3389">
+        <state state="filtered" reason="no-response" reason_ttl="64"/>
+        <service name="ms-wbt-server" method="table" conf="3"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Linux 5.15" accuracy="96"/>
+    </os>
+  </host>
+  <host starttime="1764397200" endtime="1764397226">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="10.50.2.15" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="dmz-historian-01.gridworks.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="443">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="https" product="Apache httpd" version="2.4.57" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="4840">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="opcua" product="Unified Automation OPC UA" version="1.7.8" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="5432">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="postgresql" product="PostgreSQL" version="15.5" method="probed" conf="10"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Linux 6.1" accuracy="96"/>
+    </os>
+  </host>
+  <host starttime="1764397200" endtime="1764397226">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="10.50.3.10" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="ot-scada-01.gridworks.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="22">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="ssh" product="OpenSSH" version="9.3p1" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="443">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="https" product="nginx" version="1.22.1" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="502">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="modbus" product="Modbus TCP Gateway" version="2.4.1" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="4840">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="opcua" product="Unified Automation OPC UA" version="1.7.8" method="probed" conf="10"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Linux 5.15" accuracy="96"/>
+    </os>
+  </host>
+  <host starttime="1764397200" endtime="1764397226">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="10.50.3.20" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="ot-plc-line1.gridworks.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="80">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="http" product="Embedded PLC Web" version="1.4" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="102">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="iso-tsap" product="Siemens S7comm" version="4.5.2" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="502">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="modbus" product="Schneider Modicon Modbus" version="3.20" method="probed" conf="10"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Embedded RTOS 4.5" accuracy="96"/>
+    </os>
+  </host>
+  <host starttime="1764397200" endtime="1764397226">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="10.50.3.21" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="ot-rtu-sub1.gridworks.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="23">
+        <state state="closed" reason="conn-refused" reason_ttl="64"/>
+        <service name="telnet" method="table" conf="3"/>
+      </port>
+      <port protocol="tcp" portid="502">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="modbus" product="Modbus TCP Slave" version="1.8" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="20000">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="dnp" product="DNP3 Outstation" version="2.1.0" method="probed" conf="10"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Embedded Linux 5.4" accuracy="96"/>
+    </os>
+  </host>
+  <runstats>
+    <finished time="1764397226" timestr="Sun Nov 29 06:20:26 2026" summary="Nmap done at Sun Nov 29 06:20:26 2026; 7 IP addresses (7 hosts up) scanned in 26.34 seconds" elapsed="26.34" exit="success"/>
+    <hosts up="7" down="0" total="7"/>
+  </runstats>
+</nmaprun>

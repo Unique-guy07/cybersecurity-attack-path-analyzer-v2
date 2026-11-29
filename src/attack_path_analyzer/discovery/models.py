@@ -158,10 +158,16 @@ class RawScanArtifact:
     hosts: tuple[DiscoveredHost, ...] = ()
     source: str = "nmap"
     sha256: str = ""
+    scan_completed: bool = False
+    exit_status: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.raw_xml, bytes):
             raise TypeError("raw_xml must be bytes")
+        if not isinstance(self.scan_completed, bool):
+            raise TypeError("scan_completed must be a boolean")
+        if self.exit_status is not None:
+            object.__setattr__(self, "exit_status", _text(self.exit_status, "exit_status"))
         source = _text(self.source, "source")
         digest = hashlib.sha256(self.raw_xml).hexdigest()
         if self.sha256 and self.sha256 != digest:

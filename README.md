@@ -246,6 +246,10 @@ analysis, and simulation:
   to `false`; live scanning is blocked unless explicitly enabled on the server.
 - **Model- and evidence-dependent output:** All reachability, risk, and
   mitigation outputs depend strictly on the supplied network models, discovery
+  observations, and vulnerability intelligence. In particular, `firewall_block`
+  simulations only affect transitions whose condition models `firewall_blocked`;
+  conditionless `modeled_reachability` edges are unaffected unless given an
+  explicit `condition` or targeted via `isolate_asset`.
   artifacts, host observations, and advisory records. The application has no
   authentication/user-management layer and is intended for local academic
   evaluation and controlled demonstration rather than production deployment.
@@ -285,6 +289,22 @@ Start the FastAPI backend with a single worker process:
 .\.venv\Scripts\python.exe -m uvicorn attack_path_analyzer.api.main:app --host 127.0.0.1 --port 8000
 ```
 
+To run in **demo mode** with explicit offline synthetic vulnerability fixtures (matching `01_clean_small_office.xml`, `03_vulnerable_lab.xml`, and `05_industrial_it_ot_network.xml`):
+
+```powershell
+$env:APA_VULN_FIXTURES_DIR = "tests\fixtures\vulnerability"
+.\.venv\Scripts\python.exe -m uvicorn attack_path_analyzer.api.main:app --host 127.0.0.1 --port 8000
+```
+
+To run with a **local NVD SQLite cache** instead of synthetic fixtures:
+
+```powershell
+Remove-Item Env:APA_VULN_FIXTURES_DIR -ErrorAction SilentlyContinue
+$env:APA_VULN_CACHE_PATH = ".\vuln_cache.sqlite"
+$env:NVD_API_KEY = "<your-nvd-api-key>"  # optional
+.\.venv\Scripts\python.exe -m uvicorn attack_path_analyzer.api.main:app --host 127.0.0.1 --port 8000
+```
+
 Verify the health endpoint (interactive OpenAPI docs are at `http://127.0.0.1:8000/docs`):
 
 ```powershell
@@ -314,6 +334,9 @@ Backend defaults (`src/attack_path_analyzer/api/config.py`):
 | `APA_ENABLE_LIVE_COLLECTION` | `false` | Server-side gate for live M9/M10 collectors. Cannot be overridden by frontend requests. |
 | `APA_MAX_UPLOAD_BYTES` | `10485760` (10 MiB) | Maximum Nmap XML upload size (HTTP `413` if exceeded). |
 | `APA_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated CORS origin allow-list. |
+| `APA_VULN_CACHE_PATH` | *(unset)* | Optional path to a local M11 `SqliteVulnerabilityCache` database for real/cached NVD intelligence. |
+| `APA_VULN_FIXTURES_DIR` | *(unset)* | Optional directory containing explicit offline NVD/CISA KEV JSON fixtures (e.g. `tests/fixtures/vulnerability`) for deterministic demo mode. |
+| `NVD_API_KEY` | *(unset)* | Optional NVD API 2.0 key passed to `VulnerabilityConfig` (never logged or exposed by `/health`). |
 
 Frontend (`frontend/.env.example`):
 

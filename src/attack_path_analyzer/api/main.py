@@ -36,6 +36,9 @@ def create_app(settings: ApiSettings | None = None, service: AssessmentService |
             "service": "cybersecurity-attack-path-analyzer",
             "version": "0.15.2",
             "live_collection_enabled": active_settings.enable_live_collection,
+            "vulnerability_source_configured": bool(
+                active_settings.vuln_cache_path or active_settings.vuln_fixtures_dir
+            ),
         }
 
     app.include_router(assessments.router, prefix=active_settings.api_prefix, tags=["assessments"])

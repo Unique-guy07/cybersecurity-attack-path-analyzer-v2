@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -sT -sV -O -oX 01_clean_small_office.xml 192.168.10.0/24" start="1764396000" startstr="Sun Nov 29 06:00:00 2026" version="7.95" xmloutputversion="1.05">
+  <scaninfo type="connect" protocol="tcp" numservices="1000" services="1-1024,1433,2575,3306,3389,4840,5432,6379,8080,8443,20000"/>
+  <verbose level="0"/>
+  <debugging level="0"/>
+  <host starttime="1764396000" endtime="1764396018">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="192.168.10.1" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="gw-office.oakridge.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="22">
+        <state state="filtered" reason="no-response" reason_ttl="64"/>
+        <service name="ssh" method="table" conf="3"/>
+      </port>
+      <port protocol="tcp" portid="53">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="domain" product="ISC BIND" version="9.18.28" method="probed" conf="10"/>
+      </port>
+      <port protocol="udp" portid="53">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="domain" product="ISC BIND" version="9.18.28" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="443">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="https" product="nginx" version="1.26.2" method="probed" conf="10"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Linux 6.6" accuracy="96"/>
+    </os>
+  </host>
+  <host starttime="1764396000" endtime="1764396018">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="192.168.10.10" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="filesrv-01.oakridge.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="22">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="ssh" product="OpenSSH" version="9.8p1" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="139">
+        <state state="closed" reason="conn-refused" reason_ttl="64"/>
+        <service name="netbios-ssn" method="table" conf="3"/>
+      </port>
+      <port protocol="tcp" portid="445">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="microsoft-ds" product="Samba smbd" version="4.20.4" method="probed" conf="10"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Linux 6.1" accuracy="96"/>
+    </os>
+  </host>
+  <host starttime="1764396000" endtime="1764396018">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="192.168.10.11" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="intranet-01.oakridge.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="22">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="ssh" product="OpenSSH" version="9.8p1" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="80">
+        <state state="closed" reason="conn-refused" reason_ttl="64"/>
+        <service name="http" method="table" conf="3"/>
+      </port>
+      <port protocol="tcp" portid="443">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="https" product="Apache httpd" version="2.4.62" method="probed" conf="10"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Linux 6.1" accuracy="96"/>
+    </os>
+  </host>
+  <host starttime="1764396000" endtime="1764396018">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="192.168.10.12" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="db-office.oakridge.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="22">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="ssh" product="OpenSSH" version="9.8p1" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="5432">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="postgresql" product="PostgreSQL" version="16.4" method="probed" conf="10"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Linux 6.1" accuracy="96"/>
+    </os>
+  </host>
+  <host starttime="1764396000" endtime="1764396018">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="192.168.10.20" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="ws-acct-01.oakridge.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="445">
+        <state state="filtered" reason="no-response" reason_ttl="64"/>
+        <service name="microsoft-ds" method="table" conf="3"/>
+      </port>
+      <port protocol="tcp" portid="3389">
+        <state state="closed" reason="conn-refused" reason_ttl="64"/>
+        <service name="ms-wbt-server" method="table" conf="3"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Microsoft Windows 11 23H2" accuracy="96"/>
+    </os>
+  </host>
+  <host starttime="1764396000" endtime="1764396018">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="192.168.10.21" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="ws-ops-02.oakridge.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="445">
+        <state state="filtered" reason="no-response" reason_ttl="64"/>
+        <service name="microsoft-ds" method="table" conf="3"/>
+      </port>
+      <port protocol="tcp" portid="3389">
+        <state state="closed" reason="conn-refused" reason_ttl="64"/>
+        <service name="ms-wbt-server" method="table" conf="3"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Microsoft Windows 11 23H2" accuracy="96"/>
+    </os>
+  </host>
+  <runstats>
+    <finished time="1764396018" timestr="Sun Nov 29 06:00:18 2026" summary="Nmap done at Sun Nov 29 06:00:18 2026; 6 IP addresses (6 hosts up) scanned in 18.42 seconds" elapsed="18.42" exit="success"/>
+    <hosts up="6" down="0" total="6"/>
+  </runstats>
+</nmaprun>

@@ -1,4 +1,4 @@
-import { ArrowRight, Route } from "lucide-react";
+import { AlertTriangle, ArrowRight, Route } from "lucide-react";
 import { Link } from "react-router-dom";
 import { apiClient } from "../services/api/client";
 import { useApi } from "../hooks/useApi";
@@ -6,6 +6,28 @@ import { EmptyState, ErrorState, LoadingState } from "../components/common/State
 import { StatusBadge } from "../components/common/StatusBadge";
 import { field, formatValue, titleCase } from "../utils/display";
 import { useAssessmentId } from "../components/layout/AssessmentHeader";
+
+function emptyPathsCopy(warnings: string[] | undefined): { title: string; description: string } {
+  const joined = (warnings || []).join(" ");
+  const lower = joined.toLowerCase();
+  if (lower.includes("vulnerability intelligence source is unavailable")) {
+    return {
+      title: "Required evidence unavailable",
+      description: "Vulnerability correlation could not run because no NVD cache or fixture source is configured.",
+    };
+  }
+  const pathNotice = (warnings || []).find((w) => w.toLowerCase().includes("no attack paths traced"));
+  if (pathNotice) {
+    return {
+      title: "No eligible paths found",
+      description: pathNotice,
+    };
+  }
+  return {
+    title: "No eligible paths found",
+    description: "No continuous attack paths met the entry-point, protected-target, and reachability criteria.",
+  };
+}
 
 export function PathsPage() {
   const id = useAssessmentId();
@@ -21,7 +43,10 @@ export function PathsPage() {
       </div>
       {result.data && <span className="metric-chip"><Route size={15} />{result.data.paths.length} paths</span>}
     </div>
-    {result.loading ? <LoadingState /> : result.error ? <ErrorState message={result.error.message} retry={() => void result.reload()} /> : !result.data?.paths.length ? <EmptyState title="No attack paths returned" description="The backend did not return attack paths for this assessment." /> : (
+    {result.data?.warnings?.length ? (
+      <div className="notice"><AlertTriangle size={16} /><span>{result.data.warnings.join(" ")}</span></div>
+    ) : null}
+    {result.loading ? <LoadingState /> : result.error ? <ErrorState message={result.error.message} retry={() => void result.reload()} /> : !result.data?.paths.length ? <EmptyState {...emptyPathsCopy(result.data?.warnings)} /> : (
       <div className="data-list">
         {result.data.paths.map((path, index) => {
           const idValue = String(field(path, "path_id", "id") || `path-${index + 1}`);

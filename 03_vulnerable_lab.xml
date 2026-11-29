@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -sT -sV -O -oX 03_vulnerable_lab.xml 172.16.50.0/24" start="1764396600" startstr="Sun Nov 29 06:10:00 2026" version="7.95" xmloutputversion="1.05">
+  <scaninfo type="connect" protocol="tcp" numservices="1000" services="1-1024,1433,2575,3306,3389,4840,5432,6379,8080,8443,20000"/>
+  <verbose level="0"/>
+  <debugging level="0"/>
+  <host starttime="1764396600" endtime="1764396619">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="172.16.50.10" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="lab-web-01.cyberrange.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="22">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="ssh" product="OpenSSH" version="9.3p1" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="80">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="http" product="Apache httpd" version="2.4.49" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="443">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="https" product="Apache httpd" version="2.4.49" method="probed" conf="10"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Linux 5.15" accuracy="96"/>
+    </os>
+  </host>
+  <host starttime="1764396600" endtime="1764396619">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="172.16.50.11" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="lab-app-01.cyberrange.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="22">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="ssh" product="OpenSSH" version="9.2p1" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="8080">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="http" product="Spring Framework" version="5.3.15" method="probed" conf="10"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Linux 5.15" accuracy="96"/>
+    </os>
+  </host>
+  <host starttime="1764396600" endtime="1764396619">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="172.16.50.12" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="lab-ftp-01.cyberrange.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="21">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="ftp" product="vsftpd" version="2.3.4" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="22">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="ssh" product="OpenSSH" version="9.4p1" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="80">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="http" product="nginx" version="1.18.0" method="probed" conf="10"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Linux 5.4" accuracy="96"/>
+    </os>
+  </host>
+  <host starttime="1764396600" endtime="1764396619">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="172.16.50.13" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="lab-db-01.cyberrange.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="22">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="ssh" product="OpenSSH" version="9.5p1" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="3306">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="mysql" product="MySQL" version="5.7.36" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="5432">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="postgresql" product="PostgreSQL" version="12.6" method="probed" conf="10"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Linux 5.15" accuracy="96"/>
+    </os>
+  </host>
+  <host starttime="1764396600" endtime="1764396619">
+    <status state="up" reason="syn-ack" reason_ttl="64"/>
+    <address addr="172.16.50.14" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="lab-admin-01.cyberrange.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="22">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="ssh" product="OpenSSH" version="9.1p1" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="80">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="http" product="Apache httpd" version="2.4.49" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="3389">
+        <state state="filtered" reason="no-response" reason_ttl="64"/>
+        <service name="ms-wbt-server" method="table" conf="3"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Linux 5.15" accuracy="96"/>
+    </os>
+  </host>
+  <runstats>
+    <finished time="1764396619" timestr="Sun Nov 29 06:10:19 2026" summary="Nmap done at Sun Nov 29 06:10:19 2026; 5 IP addresses (5 hosts up) scanned in 19.08 seconds" elapsed="19.08" exit="success"/>
+    <hosts up="5" down="0" total="5"/>
+  </runstats>
+</nmaprun>

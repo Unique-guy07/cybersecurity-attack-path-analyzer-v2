@@ -171,6 +171,9 @@ def _check_support_records(
     ev_ids: Sequence[str],
     observations: Mapping[str, Any],
     evidence: Mapping[str, Any],
+    *,
+    service_map: Mapping[str, Any] | None = None,
+    host_map: Mapping[str, Any] | None = None,
 ) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
     """Validate supporting observation and evidence IDs.
 
@@ -179,6 +182,20 @@ def _check_support_records(
     invalid: list[str] = []
     valid_obs: list[str] = []
     valid_ev: list[str] = []
+
+    allowed_asset_ids = set(subject_asset_ids)
+    if service_map is not None and host_map is not None:
+        svc_by_asset = {
+            getattr(s, "asset_id", None): s
+            for s in service_map.values()
+            if getattr(s, "asset_id", None)
+        }
+        for aid in subject_asset_ids:
+            svc = svc_by_asset.get(aid)
+            if svc is not None:
+                host = host_map.get(getattr(svc, "host_id", None))
+                if host is not None and getattr(host, "asset_id", None):
+                    allowed_asset_ids.add(host.asset_id)
 
     # Check duplicate references inside source record (malformed support)
     seen_obs = set()
@@ -192,7 +209,7 @@ def _check_support_records(
             invalid.append(oid)
         elif getattr(obs, "assessment_id", None) != assessment_id:
             invalid.append(oid)
-        elif getattr(obs, "asset_id", None) not in subject_asset_ids:
+        elif getattr(obs, "asset_id", None) not in allowed_asset_ids:
             invalid.append(oid)
         else:
             valid_obs.append(oid)
@@ -789,6 +806,8 @@ def score_finding(
         finding.evidence_ids,
         obs_map,
         ev_map,
+        service_map=service_map,
+        host_map=host_map,
     )
 
     finding_has_direct_invalid = bool(finding_inv)
@@ -809,6 +828,8 @@ def score_finding(
             getattr(t, "evidence_ids", ()),
             obs_map,
             ev_map,
+            service_map=service_map,
+            host_map=host_map,
         )
         has_invalid = bool(t_inv) or finding_has_direct_invalid
         route_evals.append({
@@ -1351,6 +1372,8 @@ def score_transition(
         getattr(transition, "evidence_ids", ()),
         obs_map,
         ev_map,
+        service_map=service_map,
+        host_map=host_map,
     )
 
     # Linked findings
@@ -1375,6 +1398,8 @@ def score_transition(
                     f.evidence_ids,
                     obs_map,
                     ev_map,
+                    service_map=service_map,
+                    host_map=host_map,
                 )
                 finding_inv_ids.extend(f_inv)
 

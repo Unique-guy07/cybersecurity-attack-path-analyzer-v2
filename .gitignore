@@ -20,3 +20,6 @@ build/
 
 # Local backups
 backups/
+
+# Local Nmap scan evidence
+localhost_scan.xml

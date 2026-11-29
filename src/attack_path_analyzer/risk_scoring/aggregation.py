@@ -7,7 +7,11 @@ from typing import Any, Literal
 
 from ..security_models import ConfidenceLevel, FrozenDict, VerificationStatus
 from .canonical import canonical_json_bytes, source_content_digest, stable_id
-from .coverage import evaluate_coverage
+from .coverage import (
+    evaluate_coverage,
+    resolve_observations_completion_proven,
+    select_asset_observations,
+)
 from .errors import (
     CrossAssessmentMappingError,
     CrossAssessmentScoreError,
@@ -136,6 +140,9 @@ def build_assessment_risk_summary(
     policy: RiskScoringPolicy | None = None,
     as_of: datetime | None = None,
     assessment_id: str | None = None,
+    collector_completion_proven: bool | Mapping[str, bool] | None = None,
+    required_activity_ids: Sequence[str] = (),
+    missing_required_activity_ids: Sequence[str] = (),
     **kwargs,
 ) -> AssessmentRiskSummary:
     """Build a deterministic AssessmentRiskSummary (Section 8.4)."""
@@ -267,6 +274,28 @@ def build_assessment_risk_summary(
     asset_summaries: list[AssetRiskSummary] = []
     proj_assets = getattr(projection, "asset_by_id", {})
     observations = getattr(bundle, "observations", ()) if bundle else ()
+    evidence_records = getattr(bundle, "evidence", ()) if bundle else ()
+    evidence_by_id: dict[str, Any] = {
+        getattr(ev, "evidence_id", getattr(ev, "record_id", "")): ev
+        for ev in evidence_records
+        if getattr(ev, "evidence_id", getattr(ev, "record_id", ""))
+    }
+    service_by_asset_id: dict[str, Any] = dict(getattr(projection, "service_by_asset_id", {}) or {})
+    if not service_by_asset_id and bundle is not None:
+        service_by_asset_id = {
+            getattr(s, "asset_id", ""): s
+            for s in getattr(bundle, "services", ())
+            if getattr(s, "asset_id", "")
+        }
+    host_by_id: dict[str, Any] = dict(getattr(projection, "host_by_id", {}) or {})
+    if not host_by_id and bundle is not None:
+        host_by_id = {
+            getattr(h, "record_id", ""): h
+            for h in getattr(bundle, "hosts", ())
+            if getattr(h, "record_id", "")
+        }
+
+    bundle_findings = tuple(getattr(bundle, "findings", ()) or ()) if bundle is not None else ()
 
     for aid, asset in sorted(proj_assets.items(), key=lambda p: p[0]):
         asset_scores = [
@@ -275,24 +304,54 @@ def build_assessment_risk_summary(
             if s.context_asset_id == aid or aid in s.attributed_asset_ids
         ]
         asset_maxima = []
-        for v in (RiskView.ACCEPTED, RiskView.POTENTIAL_UNVERIFIED):
+        for v in (RiskView.ACCEPTED, RiskView.POTENTIAL_UNVERIFIED, RiskView.POTENTIAL_INCOMPLETE):
             t_m = _compute_maxima_for_bucket(asset_scores, v, "technical")
             if t_m.minimum is not None:
                 asset_maxima.append(t_m)
 
-        has_pos_risk = any(
-            s.score_view in {RiskView.ACCEPTED, RiskView.POTENTIAL_UNVERIFIED}
-            and (s.technical_score_min or 0.0) > 0.0
+        has_non_rejected_finding = any(
+            aid in getattr(f, "subject_asset_ids", ())
+            and getattr(f, "verification_status", None) != VerificationStatus.REJECTED
+            for f in bundle_findings
+        )
+        has_pos_risk = has_non_rejected_finding or any(
+            s.score_view in {RiskView.ACCEPTED, RiskView.POTENTIAL_UNVERIFIED, RiskView.POTENTIAL_INCOMPLETE}
+            and (
+                (s.technical_score_max if s.technical_score_max is not None else (s.technical_score_min or 0.0)) > 0.0
+                or (s.business_score_max if s.business_score_max is not None else (s.business_score_min or 0.0)) > 0.0
+            )
             for s in asset_scores
         )
         risk_pres = "risk_present" if has_pos_risk else "none"
 
+        svc = service_by_asset_id.get(aid) if getattr(asset, "asset_type", None) == "service" else None
+        host = host_by_id.get(getattr(svc, "host_id", None)) if svc is not None else None
+        host_asset_id = getattr(host, "asset_id", None) if host is not None else None
+
+        matched_obs = select_asset_observations(
+            observations,
+            asset_id=aid,
+            service=svc,
+            host_asset_id=host_asset_id,
+        )
+        if collector_completion_proven is None:
+            asset_completion_proven = resolve_observations_completion_proven(matched_obs, evidence_by_id)
+        elif isinstance(collector_completion_proven, Mapping):
+            asset_completion_proven = collector_completion_proven.get(aid, False)
+        else:
+            asset_completion_proven = collector_completion_proven
+
         # Evaluate coverage
         cov_eval = evaluate_coverage(
-            observations=observations,
+            observations=matched_obs,
             required_types=policy.required_coverage_observation_types,
             asset_id=aid,
+            collector_completion_proven=asset_completion_proven,
+            required_activity_ids=required_activity_ids,
+            missing_required_activity_ids=missing_required_activity_ids,
             has_positive_risk_findings=has_pos_risk,
+            service=svc,
+            host_asset_id=host_asset_id,
         )
 
         asum_payload = {
@@ -305,8 +364,7 @@ def build_assessment_risk_summary(
             "coverage_inputs": {
                 "required_types": list(policy.required_coverage_observation_types),
                 "observation_digests": sorted(
-                    source_content_digest(o) for o in observations
-                    if getattr(o, "asset_id", None) == aid
+                    source_content_digest(o) for o in matched_obs
                 ),
             },
             "risk_presence": risk_pres,

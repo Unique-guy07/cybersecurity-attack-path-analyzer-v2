@@ -67,7 +67,13 @@ class SimulatedDiscoveryAdapter:
         hosts = tuple(
             host for host in artifact.hosts if any(address in allowed for address in host.addresses)
         )
-        return RawScanArtifact(artifact.raw_xml, hosts, source="simulated")
+        return RawScanArtifact(
+            artifact.raw_xml,
+            hosts,
+            source="simulated",
+            scan_completed=artifact.scan_completed,
+            exit_status=artifact.exit_status,
+        )
 
 
 class SocketDiscoveryAdapter:

@@ -11,7 +11,12 @@ from typing import Any, Mapping
 from uuid import uuid4
 
 from ..app.models import AssessmentMode, DataOrigin, JobStatus
-from ..app.orchestrator import AssessmentOrchestrator, LiveCollectionDisabledError, OrchestrationResult
+from ..app.orchestrator import (
+    AssessmentOrchestrator,
+    HostResolutionError,
+    LiveCollectionDisabledError,
+    OrchestrationResult,
+)
 from ..discovery import NmapUnavailableError, OutOfScopeTargetError
 from ..host_assessment import PlatformNotSupportedError
 from ..mitigation import MitigationScenario, compare_mitigation
@@ -106,17 +111,30 @@ class AssessmentService:
             except Exception as exc:
                 raise ApiError(400, "assessment_failed", "The legacy network assessment could not be processed") from exc
         else:
+            vuln_config: dict[str, Any] = {}
+            if self.settings.vuln_cache_path:
+                vuln_config["cache_path"] = self.settings.vuln_cache_path
+            if self.settings.vuln_fixtures_dir:
+                vuln_config["fixtures_dir"] = self.settings.vuln_fixtures_dir
+            if self.settings.nvd_api_key:
+                vuln_config["nvd_api_key"] = self.settings.nvd_api_key
+
             payload.update({
                 "bundle_json": request.bundle_json,
                 "simulated_fixture": request.simulated_fixture,
                 "host_fixture": request.host_fixture,
                 "targets": request.targets,
                 "entry_points": request.entry_points,
+                "entry_point_hosts": request.entry_point_hosts,
+                "protected_target_hosts": request.protected_target_hosts,
                 "modeled_scenarios": request.modeled_scenarios,
+                "modeled_reachability": [item.model_dump() for item in request.modeled_reachability],
                 "scenario_context": request.scenario_context or None,
                 "live_collection": request.live_collection,
                 "scope": request.scope.model_dump() if request.scope else None,
             })
+            if vuln_config:
+                payload["vulnerability_config"] = vuln_config
             if nmap_xml is not None:
                 payload["nmap_xml"] = nmap_xml
             origin = DataOrigin.LIVE_COLLECTED if request.live_collection else (
@@ -134,6 +152,8 @@ class AssessmentService:
                 raise ApiError(403, "live_collection_disabled", "Live collection is disabled by server configuration") from exc
             except OutOfScopeTargetError as exc:
                 raise ApiError(400, "out_of_scope_target", "Requested targets are outside the authorized collection scope") from exc
+            except HostResolutionError as exc:
+                raise ApiError(400, "invalid_host_selection", str(exc)) from exc
             except (NmapUnavailableError, PlatformNotSupportedError) as exc:
                 raise ApiError(503, "service_unavailable", "Required collection capability is unavailable in this environment") from exc
             except Exception as exc:
@@ -211,7 +231,47 @@ class AssessmentService:
             return {"assessment_id": result.assessment.assessment_id, "findings": jsonable(findings), "warnings": list(result.warnings)}
         if kind == "risk-summary":
             summary = result.risk_result.summary if result.risk_result else None
-            return {"assessment_id": result.assessment.assessment_id, "summary": jsonable(summary), "warnings": list(result.warnings)}
+            summary_payload = jsonable(summary)
+            if isinstance(summary_payload, dict) and result.bundle is not None:
+                asset_summaries = summary_payload.get("asset_summaries")
+                if isinstance(asset_summaries, list):
+                    assets_by_id = {a.record_id: a for a in result.bundle.assets}
+                    hosts_by_id = {h.record_id: h for h in result.bundle.hosts}
+                    hosts_by_asset_id = {h.asset_id: h for h in result.bundle.hosts}
+                    services_by_asset_id = {s.asset_id: s for s in result.bundle.services}
+                    for item in asset_summaries:
+                        if not isinstance(item, dict):
+                            continue
+                        aid = item.get("asset_id")
+                        asset = assets_by_id.get(aid) if isinstance(aid, str) else None
+                        if asset is None:
+                            continue
+                        item.setdefault("asset_type", asset.asset_type)
+                        if asset.asset_type == "host":
+                            host = hosts_by_asset_id.get(asset.record_id)
+                            if host is not None and host.hostname != asset.display_name:
+                                item.setdefault("asset_name", f"{host.hostname} ({asset.display_name})")
+                            else:
+                                item.setdefault("asset_name", asset.display_name)
+                        elif asset.asset_type == "service":
+                            svc = services_by_asset_id.get(asset.record_id)
+                            if svc is not None:
+                                product_info = " ".join(
+                                    part for part in (svc.product, svc.version) if part
+                                )
+                                base_name = f"{svc.service_name} ({svc.port_number}/{svc.protocol})"
+                                item.setdefault(
+                                    "asset_name",
+                                    f"{base_name} — {product_info}" if product_info else base_name,
+                                )
+                                host = hosts_by_id.get(svc.host_id)
+                                if host is not None:
+                                    item.setdefault("asset_detail", host.hostname)
+                            else:
+                                item.setdefault("asset_name", asset.display_name)
+                        else:
+                            item.setdefault("asset_name", asset.display_name)
+            return {"assessment_id": result.assessment.assessment_id, "summary": summary_payload, "warnings": list(result.warnings)}
         if kind == "recommendations":
             return {"assessment_id": result.assessment.assessment_id, "recommendations": jsonable(result.recommendations), "warnings": list(result.warnings)}
         raise ApiError(404, "section_not_found", "Requested assessment section was not found")

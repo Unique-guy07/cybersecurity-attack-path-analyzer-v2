@@ -130,6 +130,94 @@ class M154IntegrationTests(unittest.TestCase):
         self.assertEqual(oversized.status_code, 413)
         self.assertEqual(oversized.json()["error"]["code"], "upload_too_large")
 
+    def test_security_upload_accepts_real_nmap_doctype_and_rejects_dtd_declarations(self) -> None:
+        client = TestClient(create_app())
+        real_nmap_xml = (
+            b'<?xml version="1.0" encoding="UTF-8"?>\n'
+            b"<!DOCTYPE nmaprun>\n"
+            b'<?xml-stylesheet href="file:///C:/Program Files (x86)/Nmap/nmap.xsl" type="text/xsl"?>\n'
+            b'<nmaprun scanner="nmap" version="7.993" xmloutputversion="1.05">\n'
+            b'<host><status state="up" reason="localhost-response" reason_ttl="0"/>\n'
+            b'<address addr="127.0.0.1" addrtype="ipv4"/>\n'
+            b'<hostnames><hostname name="localhost" type="PTR"/></hostnames>\n'
+            b"<ports>\n"
+            b'<port protocol="tcp" portid="135"><state state="open" reason="syn-ack"/><service name="msrpc" product="Microsoft Windows RPC"/></port>\n'
+            b'<port protocol="tcp" portid="445"><state state="open" reason="syn-ack"/><service name="microsoft-ds"/></port>\n'
+            b'<port protocol="tcp" portid="3306"><state state="open" reason="syn-ack"/><service name="mysql" product="MySQL" version="8.0.46"/></port>\n'
+            b'<port protocol="tcp" portid="8000"><state state="open" reason="syn-ack"/><service name="http" product="Uvicorn"/></port>\n'
+            b"</ports></host>\n"
+            b"</nmaprun>\n"
+        )
+        payload = {
+            "assessment_mode": "security_assessment",
+            "name": "Localhost Security Assessment",
+            "operator": "frontend",
+            "authorization_scope": ["127.0.0.1/32"],
+            "granularity": "host",
+            "scope": {"included": ["127.0.0.1/32"], "excluded": []},
+            "targets": ["127.0.0.1"],
+            "config": {"max_paths": 100},
+        }
+        created = client.post(
+            "/api/v1/assessments",
+            data={"payload": json.dumps(payload)},
+            files={"nmap_xml": ("localhost_scan.xml", real_nmap_xml, "text/xml")},
+        )
+        self.assertEqual(created.status_code, 201, created.text)
+        body = created.json()
+        self.assertEqual(body["assessment_mode"], "security_assessment")
+        self.assertEqual(body["data_origin"], "uploaded")
+        self.assertEqual(body["status"], "completed")
+
+        topology = client.get(f"/api/v1/assessments/{body['assessment_id']}/topology")
+        self.assertEqual(topology.status_code, 200, topology.text)
+        self.assertEqual(len(topology.json()["nodes"]), 1)
+
+        # Verify actual localhost_scan.xml end-to-end risk, coverage, warnings, and asset enrichment
+        real_localhost_xml = (Path(__file__).resolve().parent.parent / "localhost_scan.xml").read_bytes()
+        lh_created = client.post(
+            "/api/v1/assessments",
+            data={"payload": json.dumps(payload)},
+            files={"nmap_xml": ("localhost_scan.xml", real_localhost_xml, "text/xml")},
+        )
+        self.assertEqual(lh_created.status_code, 201, lh_created.text)
+        lh_id = lh_created.json()["assessment_id"]
+        self.assertTrue(
+            any("vulnerability intelligence source is unavailable" in w.lower() for w in lh_created.json()["warnings"])
+        )
+
+        lh_topo = client.get(f"/api/v1/assessments/{lh_id}/topology").json()
+        self.assertEqual(len(lh_topo["nodes"]), 1)
+        self.assertEqual(lh_topo["nodes"][0]["label"], "localhost")
+        self.assertEqual(len(lh_topo["edges"]), 0)
+
+        lh_findings = client.get(f"/api/v1/assessments/{lh_id}/findings").json()
+        self.assertEqual(lh_findings["findings"], [])
+
+        lh_risk = client.get(f"/api/v1/assessments/{lh_id}/risk-summary").json()
+        summary = lh_risk["summary"]
+        self.assertEqual(len(summary["asset_summaries"]), 5)
+        self.assertEqual(summary["coverage_counts"], {"assessment_incomplete": 5})
+        self.assertEqual(summary["accepted_maxima"][0]["score_status"], "unavailable")
+        self.assertEqual(summary["potential_unverified_maxima"][0]["score_status"], "unavailable")
+        asset_types = {item.get("asset_type") for item in summary["asset_summaries"]}
+        self.assertEqual(asset_types, {"host", "service"})
+        asset_names = [item.get("asset_name", "") for item in summary["asset_summaries"]]
+        self.assertTrue(any("localhost" in name for name in asset_names))
+        self.assertTrue(any("3306/tcp" in name and "MySQL 8.0.46" in name for name in asset_names))
+
+        for bad_xml in (
+            b"<!DOCTYPE nmaprun [<!ENTITY x 'boom'>]><nmaprun/>",
+            b'<!DOCTYPE nmaprun SYSTEM "http://example.com/nmap.dtd"><nmaprun/>',
+        ):
+            rejected = client.post(
+                "/api/v1/assessments",
+                data={"payload": json.dumps(payload)},
+                files={"nmap_xml": ("evil.xml", bad_xml, "text/xml")},
+            )
+            self.assertEqual(rejected.status_code, 400)
+            self.assertEqual(rejected.json()["error"]["code"], "assessment_failed")
+
 
 if __name__ == "__main__":
     unittest.main()

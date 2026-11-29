@@ -75,6 +75,9 @@ class RiskScoringRunner:
         *,
         transition_result: Any | None = None,
         business_impact: Sequence[BusinessImpactInput] = (),
+        collector_completion_proven: bool | Mapping[str, bool] | None = None,
+        required_activity_ids: Sequence[str] = (),
+        missing_required_activity_ids: Sequence[str] = (),
     ) -> RiskScoringResult:
         if not isinstance(bundle, LoadedAssessmentBundle):
             raise TypeError("bundle must be a LoadedAssessmentBundle")
@@ -158,6 +161,9 @@ class RiskScoringRunner:
                 business_impact=business_impact,
                 policy=self.policy,
                 as_of=self.as_of,
+                collector_completion_proven=collector_completion_proven,
+                required_activity_ids=required_activity_ids,
+                missing_required_activity_ids=missing_required_activity_ids,
             )
             all_scores = finding_scores + transition_scores + path_scores
             accepted = prioritize_risks(all_scores, view=RiskView.ACCEPTED)

@@ -3752,5 +3752,232 @@ class PathViewRevision7Tests(M13BaseTestCase):
             score_attack_path(path, projection=proj, transition_scores={malformed_key: valid}, policy=self.policy, as_of=self.now)
 
 
+class ServiceCoverageAndCompletionTests(M13BaseTestCase):
+    """Verify host-to-service observation attribution, deduplication, and completion proof."""
+
+    def _make_host_with_services(self, *, proven: bool):
+        from attack_path_analyzer.security_serialization import LoadedAssessmentBundle
+
+        asm = self.make_assessment()
+        h_ast, host = self.make_host_asset()
+        svc_specs = (
+            ("msrpc", "tcp", 135),
+            ("microsoft-ds", "tcp", 445),
+            ("mysql", "tcp", 3306),
+            ("http", "tcp", 8000),
+        )
+        svc_assets = []
+        services = []
+        for name, proto, port in svc_specs:
+            aid = str(uuid.uuid4())
+            sid = str(uuid.uuid4())
+            svc_assets.append(
+                Asset(
+                    record_id=aid,
+                    assessment_id=self.asm_id,
+                    asset_type="service",
+                    display_name=f"127.0.0.1:{port}/{proto}",
+                    criticality="medium",
+                )
+            )
+            services.append(
+                Service(
+                    record_id=sid,
+                    assessment_id=self.asm_id,
+                    asset_id=aid,
+                    host_id=host.record_id,
+                    service_name=name,
+                    protocol=proto,
+                    port_number=port,
+                )
+            )
+
+        excerpt = (
+            json.dumps({"collector": "uploaded", "collector_completion_proven": True, "exit_status": "success"})
+            if proven
+            else None
+        )
+        ev = Evidence(
+            evidence_id=str(uuid.uuid4()),
+            assessment_id=self.asm_id,
+            source_type="uploaded",
+            collected_at=self.now,
+            digest="a" * 64,
+            content_ref="sha256:" + ("a" * 64),
+            excerpt=excerpt,
+        )
+        observations = [
+            Observation(
+                observation_id=str(uuid.uuid4()),
+                assessment_id=self.asm_id,
+                asset_id=h_ast.record_id,
+                observation_type="host_reachability",
+                observed_value={"address": "127.0.0.1", "state": "responsive"},
+                provenance_source="uploaded",
+                collected_at=self.now,
+                authentication_mode=AuthenticationMode.UNAUTHENTICATED,
+                confidence=ConfidenceLevel.HIGH,
+                evidence_ids=(ev.evidence_id,),
+            )
+        ]
+        for _, proto, port in svc_specs:
+            observations.append(
+                Observation(
+                    observation_id=str(uuid.uuid4()),
+                    assessment_id=self.asm_id,
+                    asset_id=h_ast.record_id,
+                    observation_type="port_state",
+                    observed_value={"address": "127.0.0.1", "protocol": proto, "port": port, "state": "open"},
+                    provenance_source="uploaded",
+                    collected_at=self.now,
+                    authentication_mode=AuthenticationMode.UNAUTHENTICATED,
+                    confidence=ConfidenceLevel.HIGH,
+                    evidence_ids=(ev.evidence_id,),
+                )
+            )
+
+        all_assets = (h_ast, *svc_assets)
+        proj = GraphProjection.project(
+            assessment=asm,
+            assets=all_assets,
+            hosts=(host,),
+            services=tuple(services),
+            observations=tuple(observations),
+            evidence=(ev,),
+            granularity=ProjectionGranularity.HOST,
+        )
+        bundle = LoadedAssessmentBundle(
+            assessment=asm,
+            assets=all_assets,
+            hosts=(host,),
+            services=tuple(services),
+            observations=tuple(observations),
+            evidence=(ev,),
+            findings=(),
+            transitions=(),
+            serialization_schema_version="1.0",
+            input_schema_version="1.0",
+            domain_schema_version="1.0",
+            report_schema_version="1.0",
+        )
+        return bundle, proj, h_ast, svc_assets, services, observations, ev
+
+    def test_host_with_multiple_services_attributes_port_observations_without_unassessed(self):
+        bundle, proj, h_ast, svc_assets, services, observations, _ = self._make_host_with_services(proven=False)
+        # Also verify duplicate observation references in evaluate_coverage are deduplicated
+        dup_obs = list(observations) + [observations[1]]
+        cov_svc = evaluate_coverage(
+            observations=dup_obs,
+            asset_id=svc_assets[0].record_id,
+            service=services[0],
+            host_asset_id=h_ast.record_id,
+            collector_completion_proven=True,
+        )
+        self.assertEqual(len(cov_svc.source_record_ids), 1)
+        self.assertEqual(cov_svc.source_record_ids[0], observations[1].observation_id)
+        self.assertEqual(cov_svc.status, CoverageStatus.ASSESSED_CLEAN)
+
+        summary = build_assessment_risk_summary(bundle, projection=proj, policy=self.policy, as_of=self.now)
+        self.assertEqual(len(summary.asset_summaries), 5)
+        self.assertEqual(summary.coverage_counts.get("unassessed", 0), 0)
+        self.assertEqual(summary.coverage_counts.get("assessment_incomplete"), 5)
+
+    def test_completion_proven_distinguishes_complete_incomplete_with_risk_and_unassessed(self):
+        bundle, proj, h_ast, svc_assets, _, observations, ev = self._make_host_with_services(proven=True)
+
+        # 1. Incomplete when missing required activity (e.g., vulnerability_correlation unavailable)
+        incomplete_summary = build_assessment_risk_summary(
+            bundle,
+            projection=proj,
+            policy=self.policy,
+            as_of=self.now,
+            required_activity_ids=("vulnerability_correlation",),
+            missing_required_activity_ids=("vulnerability_correlation",),
+        )
+        self.assertEqual(incomplete_summary.coverage_counts, {"assessment_incomplete": 5})
+
+        # 2. Incomplete when policy requires observation types not collected by Nmap XML
+        strict_policy = RiskScoringPolicy(
+            policy_version="m13-test-v1",
+            calculation_version="m13-calc-v1",
+            required_coverage_observation_types=("port_state", "installed_software"),
+        )
+        strict_summary = build_assessment_risk_summary(
+            bundle, projection=proj, policy=strict_policy, as_of=self.now
+        )
+        self.assertEqual(strict_summary.coverage_counts, {"assessment_incomplete": 5})
+
+        # 3. Complete clean when collector completion proven, required checks complete, and 0 findings
+        clean_summary = build_assessment_risk_summary(
+            bundle, projection=proj, policy=self.policy, as_of=self.now
+        )
+        self.assertEqual(clean_summary.coverage_counts, {"assessed_clean": 5})
+
+        # 4. Assessed with risk on affected service when positive finding score exists
+        finding_score = RiskScore(
+            score_id="s-svc-risk",
+            assessment_id=self.asm_id,
+            subject_type="finding",
+            subject_id=str(uuid.uuid4()),
+            context_asset_id=svc_assets[2].record_id,
+            technical_score_min=50.0,
+            technical_score_max=50.0,
+            technical_score_status=RiskScoreStatus.COMPLETE,
+            score_view=RiskView.POTENTIAL_UNVERIFIED,
+            confidence=ConfidenceLevel.HIGH,
+            verification_status=VerificationStatus.UNVERIFIED,
+            as_of=self.now,
+        )
+        risk_summary = build_assessment_risk_summary(
+            bundle, projection=proj, finding_scores=[finding_score], policy=self.policy, as_of=self.now
+        )
+        by_asset = {a.asset_id: a for a in risk_summary.asset_summaries}
+        self.assertEqual(by_asset[svc_assets[2].record_id].coverage_state, CoverageStatus.ASSESSED_WITH_RISK)
+        self.assertEqual(by_asset[h_ast.record_id].coverage_state, CoverageStatus.ASSESSED_CLEAN)
+
+        # 5. Unassessed when an asset has 0 observations
+        extra_asset = Asset(
+            record_id=str(uuid.uuid4()),
+            assessment_id=self.asm_id,
+            asset_type="host",
+            display_name="Unprobed-Host",
+        )
+        extra_host = Host(
+            record_id=str(uuid.uuid4()),
+            assessment_id=self.asm_id,
+            asset_id=extra_asset.record_id,
+            hostname="unprobed.local",
+        )
+        from attack_path_analyzer.security_serialization import LoadedAssessmentBundle
+        ext_bundle = LoadedAssessmentBundle(
+            assessment=bundle.assessment,
+            assets=bundle.assets + (extra_asset,),
+            hosts=bundle.hosts + (extra_host,),
+            services=bundle.services,
+            observations=observations,
+            evidence=(ev,),
+            findings=(),
+            transitions=(),
+            serialization_schema_version="1.0",
+            input_schema_version="1.0",
+            domain_schema_version="1.0",
+            report_schema_version="1.0",
+        )
+        ext_proj = GraphProjection.project(
+            assessment=bundle.assessment,
+            assets=ext_bundle.assets,
+            hosts=ext_bundle.hosts,
+            services=ext_bundle.services,
+            observations=ext_bundle.observations,
+            evidence=ext_bundle.evidence,
+            granularity=ProjectionGranularity.HOST,
+        )
+        ext_summary = build_assessment_risk_summary(
+            ext_bundle, projection=ext_proj, policy=self.policy, as_of=self.now
+        )
+        ext_by_asset = {a.asset_id: a for a in ext_summary.asset_summaries}
+        self.assertEqual(ext_by_asset[extra_asset.record_id].coverage_state, CoverageStatus.UNASSESSED)
+
+
 if __name__ == "__main__":
     unittest.main()

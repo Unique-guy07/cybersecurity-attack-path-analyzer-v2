@@ -18,7 +18,15 @@ export function riskTone(value: unknown): "critical" | "high" | "warning" | "saf
   const normalized = String(value ?? "").toLowerCase();
   if (normalized.includes("critical")) return "critical";
   if (normalized.includes("high") || normalized.includes("rejected")) return "high";
-  if (normalized.includes("potential") || normalized.includes("unverified") || normalized.includes("medium")) return "warning";
-  if (normalized.includes("low") || normalized.includes("accepted")) return "safe";
+  if (
+    normalized === "risk_present" ||
+    normalized.includes("potential") ||
+    normalized.includes("unverified") ||
+    normalized.includes("medium") ||
+    normalized.includes("incomplete")
+  ) {
+    return "warning";
+  }
+  if (normalized === "assessed_clean" || normalized.includes("accepted") || normalized === "low") return "safe";
   return "info";
 }

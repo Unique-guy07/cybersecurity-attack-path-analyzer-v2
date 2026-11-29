@@ -23,6 +23,14 @@ class AnalysisConfigRequest(ApiModel):
     context: list[str] | None = None
 
 
+class ModeledReachabilityRequest(ApiModel):
+    source_host: str = Field(min_length=1, max_length=255)
+    target_host: str = Field(min_length=1, max_length=255)
+    label: str | None = Field(default=None, max_length=200)
+    condition: str | None = Field(default=None, max_length=200)
+    weakness: str | None = Field(default=None, max_length=200)
+
+
 class CreateAssessmentRequest(ApiModel):
     assessment_mode: Literal["legacy_network", "security_assessment"] = "security_assessment"
     name: str = Field(default="API Assessment", min_length=1, max_length=200)
@@ -36,7 +44,10 @@ class CreateAssessmentRequest(ApiModel):
     host_fixture: Any | None = None
     targets: list[str] = Field(default_factory=list)
     entry_points: list[dict[str, Any]] = Field(default_factory=list)
+    entry_point_hosts: list[str] = Field(default_factory=list)
+    protected_target_hosts: list[str] = Field(default_factory=list)
     modeled_scenarios: list[dict[str, Any]] = Field(default_factory=list)
+    modeled_reachability: list[ModeledReachabilityRequest] = Field(default_factory=list)
     scenario_context: dict[str, Any] = Field(default_factory=dict)
     config: AnalysisConfigRequest = Field(default_factory=AnalysisConfigRequest)
     live_collection: bool = False

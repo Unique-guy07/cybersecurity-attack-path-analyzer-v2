@@ -30,7 +30,16 @@ export interface CreateAssessmentRequest {
   host_fixture?: unknown;
   targets?: string[];
   entry_points?: Record<string, unknown>[];
+  entry_point_hosts?: string[];
+  protected_target_hosts?: string[];
   modeled_scenarios?: Record<string, unknown>[];
+  modeled_reachability?: Array<{
+    source_host: string;
+    target_host: string;
+    label?: string;
+    condition?: string;
+    weakness?: string;
+  }>;
   scenario_context?: Record<string, unknown>;
   config?: { max_paths: number; max_depth?: number; title?: string; context?: string[] };
   live_collection?: boolean;
@@ -41,6 +50,7 @@ export interface HealthResponse {
   service?: string;
   version: string;
   live_collection_enabled?: boolean;
+  vulnerability_source_configured?: boolean;
 }
 
 export interface CriticalNodeImpact {

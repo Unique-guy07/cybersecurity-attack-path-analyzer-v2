@@ -1,4 +1,4 @@
-import { CheckCircle2, ListChecks } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ListChecks } from "lucide-react";
 import { apiClient } from "../services/api/client";
 import { useApi } from "../hooks/useApi";
 import { EmptyState, ErrorState, LoadingState } from "../components/common/States";
@@ -26,6 +26,23 @@ function targetSummary(action: Record<string, unknown> | undefined, recommendati
   return formatValue(field(recommendation, "finding_ids", "related_finding_ids"));
 }
 
+function emptyRecommendationsCopy(warnings: string[] | undefined): { title: string; description: string } {
+  const recNotice = (warnings || []).find((w) => w.toLowerCase().includes("no recommendations generated"));
+  if (recNotice) {
+    return { title: "No eligible paths for remediation", description: recNotice };
+  }
+  if ((warnings || []).join(" ").toLowerCase().includes("vulnerability intelligence source is unavailable")) {
+    return {
+      title: "Required evidence unavailable",
+      description: "Vulnerability intelligence is unavailable; no findings or baseline paths exist to generate recommendations.",
+    };
+  }
+  return {
+    title: "No recommendations returned",
+    description: "No backend remediation recommendations could be generated for this assessment.",
+  };
+}
+
 export function RecommendationsPage() {
   const id = useAssessmentId();
   const result = useApi(() => apiClient.recommendations(id), [id]);
@@ -38,7 +55,10 @@ export function RecommendationsPage() {
       </div>
       <ListChecks size={22} className="section-icon" />
     </div>
-    {result.loading ? <LoadingState /> : result.error ? <ErrorState message={result.error.message} retry={() => void result.reload()} /> : !result.data?.recommendations.length ? <EmptyState title="No recommendations returned" description="No backend remediation recommendations are available for this assessment." /> : (
+    {result.data?.warnings?.length ? (
+      <div className="notice"><AlertTriangle size={16} /><span>{result.data.warnings.join(" ")}</span></div>
+    ) : null}
+    {result.loading ? <LoadingState /> : result.error ? <ErrorState message={result.error.message} retry={() => void result.reload()} /> : !result.data?.recommendations.length ? <EmptyState {...emptyRecommendationsCopy(result.data?.warnings)} /> : (
       <div className="data-list">
         {result.data.recommendations.map((recommendation, index) => {
           const action = (recommendation.action && typeof recommendation.action === "object")

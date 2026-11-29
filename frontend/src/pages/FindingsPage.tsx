@@ -1,4 +1,4 @@
-import { Search, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Search, ShieldAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { apiClient } from "../services/api/client";
 import { useApi } from "../hooks/useApi";
@@ -6,6 +6,20 @@ import { EmptyState, ErrorState, LoadingState } from "../components/common/State
 import { StatusBadge } from "../components/common/StatusBadge";
 import { field, formatValue, titleCase } from "../utils/display";
 import { useAssessmentId } from "../components/layout/AssessmentHeader";
+
+function emptyFindingsCopy(warnings: string[] | undefined): { title: string; description: string } {
+  const joined = (warnings || []).join(" ").toLowerCase();
+  if (joined.includes("vulnerability intelligence source is unavailable")) {
+    return {
+      title: "Required vulnerability evidence unavailable",
+      description: "No NVD cache or vulnerability fixture source is configured on the backend. Vulnerability correlation was not performed.",
+    };
+  }
+  return {
+    title: "No issues detected",
+    description: "Vulnerability correlation ran against the configured intelligence source and found no matching affected services.",
+  };
+}
 
 function formatList(value: unknown): string {
   if (Array.isArray(value)) return value.length ? value.map(String).join(", ") : "—";
@@ -40,7 +54,10 @@ export function FindingsPage() {
       </div>
       <span className="metric-chip"><ShieldAlert size={15} />{findings.length} visible</span>
     </div>
-    {result.loading ? <LoadingState /> : result.error ? <ErrorState message={result.error.message} retry={() => void result.reload()} /> : !result.data?.findings.length ? <EmptyState title="No findings returned" description="No vulnerability correlation records were supplied by the backend." /> : <>
+    {result.data?.warnings?.length ? (
+      <div className="notice"><AlertTriangle size={16} /><span>{result.data.warnings.join(" ")}</span></div>
+    ) : null}
+    {result.loading ? <LoadingState /> : result.error ? <ErrorState message={result.error.message} retry={() => void result.reload()} /> : !result.data?.findings.length ? <EmptyState {...emptyFindingsCopy(result.data?.warnings)} /> : <>
       <div className="filters">
         <label className="search-box">
           <Search size={16} />

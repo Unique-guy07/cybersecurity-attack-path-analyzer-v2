@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
+import json
 from typing import Callable, Iterable
 from uuid import UUID, uuid4
 
@@ -75,6 +76,16 @@ def synthesize_discovery_bundle(
     artifact_list = tuple(artifacts)
     for index, artifact in enumerate(artifact_list):
         digest = artifact.sha256 or hashlib.sha256(artifact.raw_xml).hexdigest()
+        excerpt: str | None = None
+        if artifact.scan_completed or artifact.exit_status is not None:
+            excerpt = json.dumps(
+                {
+                    "collector": artifact.source,
+                    "collector_completion_proven": bool(artifact.scan_completed),
+                    "exit_status": artifact.exit_status,
+                },
+                sort_keys=True,
+            )
         evidence.append(
             Evidence(
                 evidence_id=_new_id(factory, f"evidence:{index}:{digest}"),
@@ -83,6 +94,7 @@ def synthesize_discovery_bundle(
                 collected_at=timestamp,
                 digest=digest,
                 content_ref=f"sha256:{digest}",
+                excerpt=excerpt,
             )
         )
 

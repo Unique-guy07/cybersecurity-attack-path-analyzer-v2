@@ -137,6 +137,57 @@ class OrchestratorTests(M15TestCase):
                 "security_assessment", {"bundle_json": {"schema_version": "1.0", "nodes": [], "edges": []}}
             )
 
+    def test_localhost_nmap_with_real_sqlite_cache_vs_unavailable_intelligence(self):
+        import os
+        import tempfile
+        from attack_path_analyzer.risk_scoring import CoverageStatus
+        from attack_path_analyzer.vulnerability import (
+            OfflineNvdFixtureProvider,
+            SqliteVulnerabilityCache,
+            VulnerabilityConfig,
+        )
+
+        # 1. Without a configured vulnerability source, localhost_scan.xml yields 0 findings,
+        #    explicit intelligence-unavailable warning, and assessment_incomplete (never assessed_clean).
+        no_source = AssessmentOrchestrator().run(
+            "security_assessment",
+            {
+                "assessment": self.assessment(),
+                "nmap_xml": "localhost_scan.xml",
+                "scope": {"included": ["127.0.0.1/32"]},
+                "targets": ["127.0.0.1"],
+                "run_remediation": False,
+            },
+        )
+        self.assertEqual(no_source.bundle.findings, ())
+        self.assertTrue(any("unavailable" in w.lower() for w in no_source.warnings))
+        self.assertEqual(no_source.risk_result.summary.coverage_counts, {"assessment_incomplete": 5})
+
+        # 2. With a real populated SQLite cache and completed Nmap XML, non-vulnerable services are assessed_clean.
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            db_path = os.path.join(tmp_dir, "vuln_cache.db")
+            cache = SqliteVulnerabilityCache(db_path)
+            cache.open()
+            try:
+                for rec in OfflineNvdFixtureProvider("tests/fixtures/vulnerability/nvd_sample.json").get_cves_by_query().records:
+                    cache.store_record(rec)
+            finally:
+                cache.close()
+
+            with_cache = AssessmentOrchestrator().run(
+                "security_assessment",
+                {
+                    "assessment": self.assessment(),
+                    "nmap_xml": "localhost_scan.xml",
+                    "scope": {"included": ["127.0.0.1/32"]},
+                    "targets": ["127.0.0.1"],
+                    "vulnerability_config": VulnerabilityConfig(cache_path=db_path),
+                    "run_remediation": False,
+                },
+            )
+            self.assertEqual(with_cache.bundle.findings, ())
+            self.assertEqual(with_cache.risk_result.summary.coverage_counts, {CoverageStatus.ASSESSED_CLEAN.value: 5})
+
 
 if __name__ == "__main__":
     unittest.main()

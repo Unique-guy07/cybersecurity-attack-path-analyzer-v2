@@ -9,6 +9,8 @@ import { formatValue, titleCase } from "../utils/display";
 
 const DISCLAIMER = "Simulated mitigation analysis only; no real system configuration was changed or verified.";
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function actionForInput(actionType: string, label: string, identifiers: string[]) {
   const common = {
     action_type: actionType,
@@ -54,6 +56,7 @@ export function SimulationsPage() {
   const id = useAssessmentId();
   const assessment = useApi(() => apiClient.assessment(id), [id]);
   const isSecurity = assessment.data?.assessment_mode === "security_assessment";
+  const topology = useApi(() => isSecurity ? apiClient.topology(id) : Promise.resolve(null), [id, isSecurity]);
   const findings = useApi(() => isSecurity ? apiClient.findings(id) : Promise.resolve(null), [id, isSecurity]);
   const paths = useApi(() => isSecurity ? apiClient.paths(id) : Promise.resolve(null), [id, isSecurity]);
   const recommendations = useApi(() => isSecurity ? apiClient.recommendations(id) : Promise.resolve(null), [id, isSecurity]);
@@ -69,6 +72,11 @@ export function SimulationsPage() {
 
   const suggestedIds = useMemo(() => {
     const items: Array<{ label: string; id: string }> = [];
+    const nodeLabels = new Map<string, string>();
+    for (const node of topology.data?.nodes || []) {
+      nodeLabels.set(node.id, String(node.label || node.id));
+    }
+
     if (actionType === "patch_finding") {
       for (const f of findings.data?.findings || []) {
         if (typeof f.finding_id === "string") {
@@ -80,20 +88,39 @@ export function SimulationsPage() {
       for (const p of paths.data?.paths || []) {
         if (Array.isArray(p.hops)) {
           for (const hop of p.hops as Record<string, unknown>[]) {
-            const rep = (hop.representative_transition || {}) as Record<string, unknown>;
-            if (typeof rep.transition_id === "string" && !seen.has(rep.transition_id)) {
-              seen.add(rep.transition_id);
-              items.push({ label: `${String(rep.label || "Transition")} (${rep.transition_id.slice(0, 8)}…)`, id: rep.transition_id });
+            const srcLabel = nodeLabels.get(String(hop.source_node_id || "")) || String(hop.source_node_id || "");
+            const tgtLabel = nodeLabels.get(String(hop.target_node_id || "")) || String(hop.target_node_id || "");
+            const hopRoute = srcLabel && tgtLabel ? `${srcLabel} → ${tgtLabel}` : "";
+            const transitions: Record<string, unknown>[] = [];
+            if (hop.representative_transition && typeof hop.representative_transition === "object") {
+              transitions.push(hop.representative_transition as Record<string, unknown>);
+            }
+            if (Array.isArray(hop.alternative_transitions)) {
+              for (const alt of hop.alternative_transitions) {
+                if (alt && typeof alt === "object") transitions.push(alt as Record<string, unknown>);
+              }
+            }
+            for (const tr of transitions) {
+              if (typeof tr.transition_id === "string" && !seen.has(tr.transition_id)) {
+                seen.add(tr.transition_id);
+                const routeText = hopRoute ? ` [${hopRoute}]` : "";
+                items.push({
+                  label: `${String(tr.label || "Transition")}${routeText} (${tr.transition_id.slice(0, 8)}…)`,
+                  id: tr.transition_id,
+                });
+              }
             }
           }
         }
       }
     } else if (actionType === "disable_service") {
+      const seen = new Set<string>();
       for (const rec of recommendations.data?.recommendations || []) {
         const action = rec.action as Record<string, unknown> | undefined;
         if (action && Array.isArray(action.target_service_ids)) {
           for (const sid of action.target_service_ids) {
-            if (typeof sid === "string") {
+            if (typeof sid === "string" && !seen.has(sid)) {
+              seen.add(sid);
               items.push({ label: `${String(action.label || "Service")} (${sid.slice(0, 8)}…)`, id: sid });
             }
           }
@@ -101,19 +128,25 @@ export function SimulationsPage() {
       }
     } else if (actionType === "isolate_asset") {
       const seen = new Set<string>();
+      for (const node of topology.data?.nodes || []) {
+        if (!node.is_entry_point && !node.is_protected_target && !seen.has(node.id)) {
+          seen.add(node.id);
+          items.push({ label: `${String(node.label || "Asset")} (${node.id.slice(0, 8)}…)`, id: node.id });
+        }
+      }
       for (const f of findings.data?.findings || []) {
         if (Array.isArray(f.subject_asset_ids)) {
           for (const aid of f.subject_asset_ids) {
             if (typeof aid === "string" && !seen.has(aid)) {
               seen.add(aid);
-              items.push({ label: `Asset ${aid.slice(0, 8)}…`, id: aid });
+              items.push({ label: `${nodeLabels.get(aid) || "Asset"} (${aid.slice(0, 8)}…)`, id: aid });
             }
           }
         }
       }
     }
     return items;
-  }, [actionType, findings.data, paths.data, recommendations.data]);
+  }, [actionType, topology.data, findings.data, paths.data, recommendations.data]);
 
   if (assessment.loading) return <LoadingState />;
   if (assessment.error || !assessment.data) return <ErrorState message={assessment.error?.message || "Assessment unavailable"} />;
@@ -134,8 +167,15 @@ export function SimulationsPage() {
       return;
     }
     if (!isLegacy && !identifiers.length) {
-      setError("Enter at least one backend target identifier from the assessment results.");
+      setError("Select or enter at least one backend UUID from the assessment results.");
       return;
+    }
+    if (!isLegacy && actionType !== "condition_override") {
+      const invalid = identifiers.filter((ident) => !UUID_REGEX.test(ident));
+      if (invalid.length > 0) {
+        setError(`Invalid target identifier(s): ${invalid.join(", ")}. This action requires backend UUIDs (select from the suggested chips rather than entering IP addresses).`);
+        return;
+      }
     }
     setBusy(true);
     try {
@@ -176,7 +216,7 @@ export function SimulationsPage() {
     {isLegacy ? (
       <div className="notice"><Info size={16} /><span>Legacy mode supports graph mitigation simulations only. Domain M14 actions are unavailable for this assessment.</span></div>
     ) : (
-      <div className="notice"><Info size={16} /><span>Security simulations use the M14 action contract. Select or enter target identifiers returned by the assessment findings, services, assets, or transitions endpoints.</span></div>
+      <div className="notice"><Info size={16} /><span>Security simulations use the M14 action contract. Select or enter target UUIDs returned by the assessment findings, services, assets, or paths endpoints. Note: firewall_block only affects transitions whose condition models firewall_blocked; conditionless modeled reachability edges are unaffected unless modeled with a condition or targeted via isolate_asset.</span></div>
     )}
     <form className="panel form-panel simulation-form" onSubmit={submit}>
       {isLegacy ? (

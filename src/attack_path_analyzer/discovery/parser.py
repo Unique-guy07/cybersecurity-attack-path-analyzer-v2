@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 import ipaddress
+import re
 from typing import IO
 import xml.etree.ElementTree as ET
 
 from .models import DiscoveryConfig, DiscoveredHost, DiscoveredPort, RawScanArtifact
+
+
+_ALLOWED_NMAP_DOCTYPE_RE = re.compile(rb"<!DOCTYPE[ \t\r\n]+nmaprun[ \t\r\n]*>")
 
 
 class DiscoveryParseError(ValueError):
@@ -52,10 +56,14 @@ def parse_nmap_xml(
         raise TypeError("config must be a DiscoveryConfig")
     raw = _read_xml(source, config.max_xml_size_bytes)
     # ElementTree does not fetch external entities, but rejecting declarations
-    # also prevents expansion of attacker-controlled internal entities.
+    # also prevents expansion of attacker-controlled internal entities while
+    # allowing Nmap's standard empty `<!DOCTYPE nmaprun>` declaration.
     lowered = raw.upper()
-    if b"<!DOCTYPE" in lowered or b"<!ENTITY" in lowered:
+    if b"<!ENTITY" in lowered:
         raise DiscoveryParseError("XML declarations and entities are not permitted")
+    for match in re.finditer(rb"<!DOCTYPE", raw, re.IGNORECASE):
+        if not _ALLOWED_NMAP_DOCTYPE_RE.match(raw, match.start()):
+            raise DiscoveryParseError("XML declarations and entities are not permitted")
     try:
         root = ET.fromstring(raw)
     except ET.ParseError as exc:
@@ -104,7 +112,17 @@ def parse_nmap_xml(
             elif tag == "osmatch" and _attr(element, "name"):
                 os_matches.append(_attr(element, "name") or "")
         hosts.append(DiscoveredHost(tuple(addresses), status, tuple(ports), tuple(names), tuple(os_matches)))
-    return RawScanArtifact(raw, tuple(hosts), config.source)
+    runstats = next((e for e in root if e.tag.rsplit("}", 1)[-1] == "runstats"), None)
+    finished = next((e for e in runstats if e.tag.rsplit("}", 1)[-1] == "finished"), None) if runstats is not None else None
+    exit_status = _attr(finished, "exit") if finished is not None else None
+    scan_completed = exit_status == "success"
+    return RawScanArtifact(
+        raw,
+        tuple(hosts),
+        config.source,
+        scan_completed=scan_completed,
+        exit_status=exit_status,
+    )
 
 
 __all__ = ["DiscoveryParseError", "parse_nmap_xml"]

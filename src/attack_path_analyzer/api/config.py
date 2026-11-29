@@ -12,6 +12,9 @@ class ApiSettings:
     max_upload_bytes: int = 10 * 1024 * 1024
     enable_live_collection: bool = False
     cors_origins: tuple[str, ...] = ("http://localhost:5173", "http://127.0.0.1:5173")
+    vuln_cache_path: str | None = None
+    vuln_fixtures_dir: str | None = None
+    nvd_api_key: str | None = None
 
     @classmethod
     def from_env(cls) -> "ApiSettings":
@@ -28,8 +31,14 @@ class ApiSettings:
             ",".join(cls().cors_origins),
         )
         origins = tuple(item.strip() for item in raw_origins.split(",") if item.strip())
+        cache_path = os.getenv("APA_VULN_CACHE_PATH", "").strip() or None
+        fixtures_dir = os.getenv("APA_VULN_FIXTURES_DIR", "").strip() or None
+        nvd_api_key = os.getenv("NVD_API_KEY", "").strip() or None
         return cls(
             enable_live_collection=raw_live in {"1", "true", "yes"},
             max_upload_bytes=size,
             cors_origins=origins,
+            vuln_cache_path=cache_path,
+            vuln_fixtures_dir=fixtures_dir,
+            nvd_api_key=nvd_api_key,
         )
